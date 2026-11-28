@@ -406,10 +406,11 @@ def change_opportunity_phase(opportunity_id: int):
 @opportunities_bp.patch("/<int:opportunity_id>")
 @owner_required
 def update_opportunity_finance(opportunity_id):
-    """Saves the financial analysis; other_costs, when sent, replaces the whole list"""
+    """Saves the financial analysis and syncs other_costs (create, update, remove)"""
 
     opportunity = db.session.scalars(
         db.select(Opportunity)
+        .options(selectinload(Opportunity.other_costs))
         .where(
             Opportunity.id == opportunity_id,
             Opportunity.deleted_at.is_(None),
@@ -434,8 +435,24 @@ def update_opportunity_finance(opportunity_id):
             setattr(opportunity, field, value)
 
         if other_costs is not None:
-            for c in other_costs:
-                opportunity.other_costs.append(AcquisitionCost(**c))
+            existing_by_id = {cost.id: cost for cost in opportunity.other_costs}
+            payload_ids = {item["id"] for item in other_costs if item.get("id") is not None}
+
+            for cost_id, cost in existing_by_id.items():
+                if cost_id not in payload_ids:
+                    opportunity.other_costs.remove(cost)
+                    db.session.delete(cost)
+
+            for item in other_costs:
+                cost_fields = dict(item)
+                cost_id = cost_fields.pop("id", None)
+                existing = existing_by_id.get(cost_id) if cost_id is not None else None
+
+                if existing is not None:
+                    for field, value in cost_fields.items():
+                        setattr(existing, field, value)
+                else:
+                    opportunity.other_costs.append(AcquisitionCost(**cost_fields))
 
         log_activity(opportunity, 1)
 
