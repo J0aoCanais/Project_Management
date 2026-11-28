@@ -94,7 +94,20 @@ def log_activity(opportunity: Opportunity, type_: int, phase_name: str=None, tim
 @opportunities_bp.get("/")
 @owner_required
 def get_opportunities():
-    """Lists opportunities (board and list views) with search"""
+    """
+    Lists opportunities (board and list views) with search.
+
+    Authentication:
+        Requires owner privileges.
+
+    Query Parameters:
+        OpportunityListQuerySchema: Search and pagination filters.
+
+    Returns:
+        list[OpportunitySummarySchema]: List of opportunities matching
+            the specified filters, serialized using OpportunitySummarySchema.
+
+    """
     try:
         params = opportunity_list_schema.load(request.args)
     except ValidationError as error:
@@ -167,7 +180,23 @@ def get_opportunities():
 @opportunities_bp.get("/<int:opportunity_id>")
 @owner_required
 def get_opportunity_summary(opportunity_id):
-    """Opportunity summary tab: property and contact details + recent activity"""
+    """
+        Retrieves the summary information for a specific opportunity.
+
+        Returns the opportunity's property and contact details, current phase,
+        and recent activity.
+
+        Authentication:
+            Requires owner privileges.
+
+        Path Parameters:
+            opportunity_id (int): Unique identifier of the opportunity.
+
+        Returns:
+            OpportunitySummarySchema: Summary of the opportunity, including
+                its current phase, associated property, contact information
+                and last activity timestamp.
+    """
     try:
         # base query: opportunity + property + zone + contact + phase
         stmt = (
@@ -204,13 +233,30 @@ def get_opportunity_summary(opportunity_id):
     except Exception:
         logger.exception("Failed to load opportunity %s", opportunity_id)
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
-    return
 
 
 @opportunities_bp.get("/<int:opportunity_id>/finance")
 @owner_required
 def get_opportunity_finance(opportunity_id):
-    """Opportunity financial analysis tab: inputs, other costs and derived figures"""
+    """
+    Retrieves the financial information and analysis for a specific opportunity.
+
+    Returns the opportunity's financial inputs, additional acquisition costs
+    and calculated financial figures, including investment, estimated margin
+    and investor returns.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): Unique identifier of the opportunity.
+
+    Returns:
+        OpportunityFinanceSchema: Financial details of the opportunity,
+            including inherited financial fields, additional acquisition
+            costs and calculated financial breakdown.
+    """
+
     try:
         stmt = (
             db.select(Opportunity)
@@ -234,7 +280,21 @@ def get_opportunity_finance(opportunity_id):
 @opportunities_bp.get("/<int:opportunity_id>/phase-history")
 @owner_required
 def get_opportunity_phase_history(opportunity_id):
-    """Opportunity phase history tab: previous phase, new phase, date and note"""
+    """
+    Retrieves the phase change history of a specific opportunity.
+
+    Returns the chronological history of phase transitions, including
+    the previous phase, new phase, change timestamp and associated note.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): Unique identifier of the opportunity.
+
+    Returns:
+        list[PhaseHistoryItemSchema]: List of phase history entries.
+    """
     try:
         stmt = (
             db.select(Opportunity)
@@ -284,11 +344,47 @@ def get_opportunity_documents(opportunity_id):
 @opportunities_bp.post("/")
 @owner_required
 def create_opportunity():
-    """Open an opportunity on a property.
+    """
+    Creates a new opportunity associated with a lead and its property.
 
-    Body: lead_id (+ optional costs and percentages).
-    Server-set: phase (initial), purchase_price (= property asking price),
-    expected_sale_price (= property VVR), last_activity_at (= now).
+    The opportunity is created in the initial phase. Purchase price and
+    expected sale price are initialized using the property's asking price
+    and VVR, respectively. The lead is also marked as converted.
+
+    Authentication:
+        Requires owner privileges.
+
+    Request Body:
+        OpportunityCreateSchema: Opportunity creation data.
+
+        Required fields:
+            lead_id (int): ID of the lead associated with the opportunity.
+
+        Optional fields:
+            Financial and business fields inherited from _OpportunityFields,
+            including costs, percentages and investor information.
+
+    Server-Controlled Values:
+        phase: Set to the initial phase.
+        purchase_price: Initialized from the property's asking price.
+        expected_sale_price: Initialized from the property's VVR.
+        property_id: Taken from the lead's associated property.
+        contact_id: Taken from the lead's associated contact.
+        last_activity_at: Updated through the initial phase entry.
+
+    Returns:
+        OpportunitySummarySchema: Summary of the newly created opportunity.
+    
+    Raises:
+        400 Bad Request: Invalid request body, validation errors, missing
+            lead, or lead without an associated property.
+        409 Conflict: Lead already has an opportunity or creation conflicts
+            with existing data.
+        500 Internal Server Error: Initial phase is missing or an unexpected
+            server error occurs.
+
+    HTTP Status:
+        201 Created: Opportunity successfully created.
     """
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -363,7 +459,36 @@ def create_opportunity():
 @opportunities_bp.patch("/<int:opportunity_id>/phase")
 @owner_required
 def change_opportunity_phase(opportunity_id: int):
-    """Moves an opportunity to another phase"""
+    """
+    Moves an opportunity to a different phase in the pipeline.
+
+    The phase transition is recorded in the opportunity's phase history,
+    along with an optional note.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): ID of the opportunity to update.
+
+    Request Body:
+        OpportunityPhaseChangeSchema: Phase transition data.
+            phase_id (int): ID of the destination phase. Required.
+            note (str | None): Optional note describing the transition.
+                If provided, must contain between 1 and 2000 characters.
+
+    Returns:
+        OpportunitySummarySchema: Summary of the updated opportunity.
+
+    Raises:
+        400 Bad Request: Invalid request body or destination phase.
+        404 Not Found: Opportunity does not exist.
+        409 Conflict: Opportunity is already in the requested phase.
+        500 Internal Server Error: Failed to save the phase transition.
+
+    HTTP Status:
+        200 OK: Phase successfully changed.
+    """
 
     opportunity = db.session.scalars(
         db.select(Opportunity)
@@ -407,7 +532,44 @@ def change_opportunity_phase(opportunity_id: int):
 @opportunities_bp.patch("/<int:opportunity_id>")
 @owner_required
 def update_opportunity_finance(opportunity_id):
-    """Saves the financial analysis and syncs other_costs (create, update, remove)"""
+    """
+    Updates an opportunity's financial details and synchronizes its
+    additional acquisition costs.
+
+    Financial fields are updated only when provided. When other_costs
+    is included, existing costs are updated, new costs are created, and
+    omitted costs are removed.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): ID of the opportunity to update.
+
+    Request Body:
+        OpportunityFinanceUpdateSchema: Partial financial update data.
+            At least one field must be provided.
+            Supports the financial and business fields defined in
+            _OpportunityFields, as well as other_costs.
+
+            other_costs (list[AcquisitionCostInputSchema], optional):
+                Complete replacement list of additional acquisition
+                costs. Each item may include an ID to update an existing
+                cost; items without an ID are created. Existing costs
+                omitted from the list are removed. Maximum 50 items.
+
+    Returns:
+        dict: A success indicator and the updated financial data,
+            serialized using OpportunityFinanceSchema.
+
+    Raises:
+        400 Bad Request: Invalid request body or validation errors.
+        404 Not Found: Opportunity does not exist.
+        500 Internal Server Error: Failed to save the financial update.
+
+    HTTP Status:
+        200 OK: Financial details successfully updated.
+    """
 
     opportunity = db.session.scalars(
         db.select(Opportunity)
@@ -439,6 +601,14 @@ def update_opportunity_finance(opportunity_id):
             existing_by_id = {cost.id: cost for cost in opportunity.other_costs}
             payload_ids = {item["id"] for item in other_costs if item.get("id") is not None}
 
+            unknown_ids = payload_ids - existing_by_id.keys()
+            if unknown_ids:
+                raise ValidationError({
+                    "other_costs": [
+                        f"Cost IDs do not belong to this opportunity: {sorted(unknown_ids)}"
+                    ]
+                })
+
             for cost_id, cost in existing_by_id.items():
                 if cost_id not in payload_ids:
                     opportunity.other_costs.remove(cost)
@@ -464,6 +634,10 @@ def update_opportunity_finance(opportunity_id):
             "data": opportunity_finance_schema.dump(opportunity),
         }), HTTPStatus.OK
 
+    except ValidationError as err:
+        db.session.rollback()
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+
     except Exception:
         db.session.rollback()
         logger.exception("Failed to update finance of opportunity %s", opportunity_id)
@@ -477,7 +651,27 @@ def update_opportunity_finance(opportunity_id):
 @opportunities_bp.delete("/<int:opportunity_id>")
 @owner_required
 def delete_opportunity(opportunity_id):
-    """Naive delete of opportunity from db"""
+    """
+    Soft-deletes an opportunity by setting its deletion timestamp.
+
+    The opportunity is retained in the database but marked as deleted.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): ID of the opportunity to delete.
+
+    Returns:
+        None: Empty response body.
+
+    Raises:
+        404 Not Found: Opportunity does not exist.
+        500 Internal Server Error: Failed to delete the opportunity.
+
+    HTTP Status:
+        204 No Content: Opportunity successfully soft-deleted.
+    """
     try:
         opportunity = db.session.get(Opportunity, opportunity_id)
         if opportunity is None:
