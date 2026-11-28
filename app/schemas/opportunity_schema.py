@@ -25,6 +25,7 @@ from marshmallow import (
     pre_load
 )
 
+from .base_schema import BaseSchema
 from .properties_schema import MAX_LONG_TEXT, MAX_MONEY, PropertyResponseSchema
 from .contacts_schema import  ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
@@ -54,7 +55,7 @@ def _percentage(**kwargs):
 
 
 # --------------------------------------------------------------------------- #
-# Financial calculations (read-only, derived on output)
+# Financial calculations help function (read-only, derived on output)
 # --------------------------------------------------------------------------- #
 def compute_financials(
     *,
@@ -73,16 +74,51 @@ def compute_financials(
     passive_investor_profile,
     passive_investor_tax
 ):
-    """Derived figures for the detail view. Returns None until at least the
-    purchase price and expected sale price are known.
+    """
+    Calculates the estimated financial breakdown of an opportunity.
 
-    CONFIRM THESE FORMULAS WITH THE OWNER before relying on them:
-      total_acquisition_cost = purchase + IMT + stamp tax + registry + other acquisition costs
-      total_investment       = total_acquisition_cost + works
-      expected_gross_profit  = expected sale - total_investment
-                               (before IRC, financing and selling costs)
-      margin_percentage      = profit / expected sale
-      roi_percentage         = profit / total_investment
+    Returns None until both purchase_price and expected_sale_price are known.
+
+    Calculation breakdown:
+        total_acquisition_cost:
+            Purchase price + IMT + stamp tax + registry costs
+            + other acquisition costs.
+
+        total_investment:
+            Total acquisition cost + work costs + commission
+            (including VAT).
+
+        total_estimated_margin:
+            Expected sale price - total investment, adjusted for IRC.
+            Represents the estimated margin after IRC.
+
+        total_margin_percentage:
+            Total estimated margin expressed as a percentage
+            of the expected sale price.
+
+        roi_percentage:
+            Total estimated margin divided by total investment,
+            expressed as a percentage.
+
+        annualized_roi_percentage:
+            Annualized ROI based on the investment term in months.
+            Only calculated when the investment term is available,
+            investment is non-zero, and ROI is greater than -100%.
+
+        active_investor_margin:
+            Percentage of the estimated margin allocated to
+            active investors.
+
+        passive_investor_margin:
+            Remaining estimated margin allocated to passive investors,
+            after applying the applicable passive investor tax.
+
+    Returns:
+        dict | None: Financial breakdown containing monetary values
+            and percentages formatted as strings with two decimal places.
+            ROI values may be None when they cannot be calculated.
+            Returns None when purchase_price or expected_sale_price
+            is unavailable.
     """
     if purchase_price is None or expected_sale_price is None:
         return None
@@ -93,6 +129,7 @@ def compute_financials(
     def q(value):
         return str(value.quantize(Decimal("0.01")))
 
+    irc = d(irc)
     sale = d(expected_sale_price)
     commission = sale * d(commission_percentage) / 100 * (1 + d(commission_vat_percentage) / 100)
     taxes_and_fees = d(imt) + d(stamp_tax) + d(registry_costs)
@@ -123,20 +160,139 @@ def compute_financials(
         "total_estimated_margin": q(margin),
         "total_margin_percentage": q(margin / sale * 100) if sale else None,
         "active_investor_margin": q(active_margin),
-        "active_investor_margin_percent": q(active_margin/sale * 100),
+        "active_investor_margin_percent": q(active_margin/sale * 100)if sale else None,
         "passive_investor_margin": q(passive_margin),
-        "passive_investor_margin_percent": q(passive_margin/sale * 100),
+        "passive_investor_margin_percent": q(passive_margin/sale * 100)if sale else None,
         "roi_percentage": q(roi * 100) if roi is not None else None,
         "annualized_roi_percentage": q(annualized_roi * 100) if annualized_roi is not None else None,
     }
 
 
 # --------------------------------------------------------------------------- #
+# Extra table schemas
+# --------------------------------------------------------------------------- #
+
+
+class OpportunityActivitySchema(Schema):
+    """
+    Schema representing an activity associated with an opportunity.
+
+    Attributes:
+        id (int): Unique identifier of the activity.
+
+        type (str): Type or category of the activity.
+
+        created_at (datetime): Date and time when the activity was created.
+    """
+    id = fields.Integer()
+    type = fields.String()
+    created_at = fields.DateTime()
+
+
+class PhaseHistoryItemSchema(Schema):
+    """
+    Schema representing a phase change in an opportunity's history.
+
+    Attributes:
+        previous_phase (str): Name of the phase the opportunity
+            was previously in.
+
+        phase (str): Name of the phase the opportunity was moved to.
+
+        changed_at (datetime): Date and time when the phase change occurred.
+
+        note (str | None): Optional note provided when the phase
+            change was made. May be None if no note was provided.
+    """
+    previous_phase = fields.String()
+    phase = fields.String()
+    changed_at = fields.DateTime()
+    note = fields.String(allow_none=True)
+
+
+class AcquisitionCostInputSchema(BaseSchema):
+    """
+    Schema used for creating or updating an extra acquition cost.
+
+    Attributes:
+        id (int | None): Unique identifier of the acquisition cost.
+            Optional. Must be a valid ID when provided.
+
+        name (str): Name or description of the acquisition cost.
+            Required. Must contain between 1 and 512 characters.
+
+        cost (Decimal): Monetary amount of the acquisition cost.
+            Required. Must be a non-negative amount.
+    """
+    id = fields.Integer(required=False, validate=ID)
+    name = fields.String(required=True, allow_none=False, validate=validate.Length(min=1, max=512))
+    cost = _money(required=True, validate=NON_NEGATIVE_MONEY)
+
+
+class AcquisitionCostSchema(Schema):
+    """
+    Response schema for an acquition cost.
+
+    Attributes:
+        id (int): Unique identifier of the acquisition cost.
+
+        name (str): Name or description of the acquisition cost.
+
+        cost (Decimal): Monetary amount of the acquisition cost.
+    """
+    id = fields.Integer()
+    name = fields.String()
+    cost = _money()
+
+
+# --------------------------------------------------------------------------- #
 # Input
 # --------------------------------------------------------------------------- #
 class _OpportunityFields:
-    """Editable business fields, shared by create and update. All optional:
-    an opportunity is created early, when most numbers are still unknown."""
+    """
+    Shared editable business fields for opportunity creation and updates.
+
+    All fields are optional and accept None.
+
+    Attributes:
+        purchase_price (Decimal | None): Purchase price of the property.
+            Must be a non-negative amount.
+
+        work_cost (Decimal | None): Estimated cost of the work required.
+            Must be a non-negative amount.
+
+        expected_sale_price (Decimal | None): Expected sale price of the property.
+            Must be a non-negative amount.
+
+        imt (Decimal | None): IMT (Property Transfer Tax) amount.
+            Must be a non-negative amount.
+
+        stamp_tax (Decimal | None): Stamp tax amount.
+            Must be a non-negative amount.
+
+        registry_costs (Decimal | None): Property registration costs.
+            Must be a non-negative amount.
+
+        term_months (int | None): Duration of the investment in months.
+            Must be between 1 and MAX_TERM_MONTHS.
+
+        irc (int | None): IRC percentage.
+            Must be between 0 and 100.
+
+        active_investor_percentage (int | None): Percentage allocated
+            to active investors. Must be between 0 and 100.
+
+        passive_investor_profile (str | None): Tax profile of the
+            passive investor. Must be one of ALLOWED_PASSIVE_PROFILES.
+
+        passive_investor_tax (int | None): Passive investor tax percentage.
+            Must be between 0 and 100.
+
+        commission_percentage (Decimal | None): Commission percentage.
+
+        commission_vat_percentage (Decimal | None): VAT percentage
+            applied to the commission.
+    """
 
     purchase_price = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
     work_cost = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
@@ -164,29 +320,38 @@ class _OpportunityFields:
     commission_vat_percentage = _percentage(allow_none=True)
 
 
-class BaseSchema(Schema):
-    """Shared behaviour: trim strings, turn blank strings into None."""
- 
-    class Meta:
-        unknown = "raise"  # reject unexpected fields explicitly
- 
-    @pre_load
-    def normalise_strings(self, data, **kwargs):
-        if not isinstance(data, dict):
-            return data  # let marshmallow report the type error
-        cleaned = {}
-        for key, value in data.items():
-            if isinstance(value, str):
-                value = value.strip()
-                field = self.fields.get(key)
-                if value == "" and field is not None and field.allow_none:
-                    value = None
-            cleaned[key] = value
-        return cleaned
-
 class OpportunityCreateSchema(_OpportunityFields, BaseSchema):
-    # Existence of these rows is checked in the route (404/400); the DB enforces
-    # the one-opportunity-per-property rule (route turns IntegrityError into 409).
+    """
+    Schema for creating a new opportunity.
+
+    Inherits the editable business fields from _OpportunityFields.
+
+    Attributes:
+        lead_id (int): ID of the lead associated with the opportunity. Required.
+
+        purchase_price (Decimal | None): Purchase price of the property.
+            Defaults to 0.
+
+        work_cost (Decimal | None): Estimated work costs.
+            Defaults to 0.
+
+        expected_sale_price (Decimal | None): Expected sale price
+            of the property.
+
+        imt (Decimal | None): IMT amount. Defaults to 0.
+
+        stamp_tax (Decimal | None): Stamp tax amount. Defaults to 0.
+
+        registry_costs (Decimal | None): Property registration costs.
+            Defaults to 0.
+
+        irc (int | None): IRC percentage. Must be between 0 and 100.
+            Defaults to 0.
+
+        active_investor_percentage (int | None): Active investor
+            percentage. Must be between 0 and 100. Defaults to 0.
+
+    """
     lead_id = _id(required=True)
 
     #Load defaults for money and percentages
@@ -203,14 +368,42 @@ class OpportunityCreateSchema(_OpportunityFields, BaseSchema):
 
 
 class OpportunityPhaseChangeSchema(BaseSchema):
+    """
+    Schema for changing the phase of an opportunity.
+
+    Attributes:
+        phase_id (int): ID of the phase to move the opportunity to.
+            Required.
+
+        note (str | None): Optional note explaining the phase change.
+            Must contain between 1 and 2000 characters when provided.
+            Defaults to None.
+    """
     phase_id = _id(required=True)
     note = fields.String(load_default=None, validate=validate.Length(min=1, max=2000))
 
 
 class OpportunityListQuerySchema(BaseSchema):
-    """Query string for GET /opportunities/ (all optional)."""
+    """
+    Schema for filtering and paginating the opportunity list.
 
-    #TODO: make this fields compliant with front-end (no sroting)
+    All query parameters are optional. Unknown query parameters are excluded.
+
+    Attributes:
+        q (str | None): Search term used to filter opportunities by
+            property address, zone, or contact name.
+            Must contain between 2 and 512 characters.
+            Defaults to None.
+
+        zone_id (int | None): ID of the zone used to filter opportunities.
+            Must be a valid ID. Defaults to None.
+
+        page (int): Page number for pagination.
+            Must be at least 1. Defaults to 1.
+
+        per_page (int): Number of opportunities returned per page.
+            Must be at least 1. Defaults to 100.
+    """
 
     class Meta:
         unknown = EXCLUDE
@@ -229,17 +422,48 @@ class OpportunityListQuerySchema(BaseSchema):
 # --------------------------------------------------------------------------- #
 
 class OpportunityListItemSchema(Schema):
-    """Compact row. The route MUST eager-load phase, property and contact
-    (selectinload / joinedload) or each row triggers three extra queries."""
+    """
+    Schema representing a compact opportunity item for the opportunity list.
+
+    Nested schemas are used to serialize the opportunity's phase and
+    property information.
+
+    The route MUST eager-load phase, property and contact relationships
+    (using selectinload / joinedload) to avoid additional database queries
+    for each serialized item.
+
+    Attributes:
+        id (int): Unique identifier of the opportunity.
+
+        code (str): Opportunity reference code.
+
+        phase (PhaseResponseSchema): Current phase of the opportunity.
+
+        property (PropertyResponseSchema): Summary of the property
+            associated with the opportunity. Only fields defined in
+            PROPERTY_SUMMARY_FIELDS are included.
+
+        expected_sale_price (Decimal): Expected sale price.
+            Defaults to 0 when the field is missing.
+
+        purchase_price (Decimal): Purchase price.
+            Defaults to 0 when the field is missing.
+
+        days_in_phase (int | None): Number of complete days the
+            opportunity has spent in its current phase.
+            Returns None if phase_entered_at is None.
+
+        profit (Decimal): Profit calculated from the expected
+            sale price and purchase price, accounting for IRC when present.
+    """
 
     id = fields.Integer()
     code = fields.String()
     phase = fields.Nested(PhaseResponseSchema)
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
-    # contact = fields.Nested(ContactResponseSchema(only=("id", "name")))
 
-    expected_sale_price = _money(allow_none=True, load_default=0)
-    purchase_price = _money(allow_none=True, load_default=0)
+    expected_sale_price = _money(load_default=0)
+    purchase_price = _money(load_default=0)
 
     #return days at phase
     days_in_phase = fields.Method("get_days_since_last_activity")
@@ -254,44 +478,62 @@ class OpportunityListItemSchema(Schema):
         return (datetime.now(timezone.utc) - obj.phase_entered_at).days
 
     def get_profit(self, obj):
-        if obj.expected_sale_price is None or obj.purchase_price is None or obj.irc is None:
-            return "0.0"
-
-        profit = (obj.expected_sale_price - obj.purchase_price) * Decimal(100 - obj.irc)/ Decimal(100)
-        str(profit.quantize(Decimal("0.01")))
+        if obj.expected_sale_price is None or obj.purchase_price is None:
+            return Decimal("0.0")
         
-        return profit
+        #Calculate profit and apply irc if defined
+        profit = obj.expected_sale_price - obj.purchase_price
+        if obj.irc is not None:
+            profit *= Decimal(100 - obj.irc) / Decimal(100)
+        
+        return profit.quantize(Decimal("0.01"))
         
 
-class OpportunityResponseSchema(Schema):
-    """Flat representation for create/update responses."""
-    #TODO: change this schema to show summary; create more shcemas for each tab
+# class OpportunityResponseSchema(Schema):
+#     """Flat representation for create/update responses."""
+#     #TODO: change this schema to show summary; create more shcemas for each tab
 
-    id = fields.Integer()
-    code = fields.String()
-    phase_id = fields.Integer()
-    property_id = fields.Integer()
-    contact_id = fields.Integer()
-    purchase_price = _money()
-    work_cost = _money()
-    expected_sale_price = _money()
-    imt = _money()
-    stamp_tax = _money()
-    registry_costs = _money()
-    term_months = fields.Integer(allow_none=True)
-    irc = fields.Integer(allow_none=True)
-    active_investor_percentage = fields.Integer(allow_none=True)
-    passive_investor_profile = fields.String(allow_none=True)
-    last_activity_at = fields.DateTime(allow_none=True)
-
-
-class OpportunityActivitySchema(Schema):
-    id = fields.Integer()
-    type = fields.String()
-    created_at = fields.DateTime()
+#     id = fields.Integer()
+#     code = fields.String()
+#     phase_id = fields.Integer()
+#     property_id = fields.Integer()
+#     contact_id = fields.Integer()
+#     purchase_price = _money()
+#     work_cost = _money()
+#     expected_sale_price = _money()
+#     imt = _money()
+#     stamp_tax = _money()
+#     registry_costs = _money()
+#     term_months = fields.Integer(allow_none=True)
+#     irc = fields.Integer(allow_none=True)
+#     active_investor_percentage = fields.Integer(allow_none=True)
+#     passive_investor_profile = fields.String(allow_none=True)
+#     last_activity_at = fields.DateTime(allow_none=True)
 
 
 class OpportunitySummarySchema(Schema):
+    """
+    Schema representing a summary of an opportunity, including its
+    current phase, associated property and contact information.
+
+    Attributes:
+        id (int): Unique identifier of the opportunity.
+
+        code (str): Opportunity reference code.
+
+        last_activity_at (datetime | None): Date and time of the
+            most recent activity associated with the opportunity.
+            May be None if no activity has been recorded.
+
+        phase (PhaseResponseSchema): Current phase of the opportunity.
+
+        property (PropertyResponseSchema): Summary of the property
+            associated with the opportunity. Only fields specified
+            in PROPERTY_SUMMARY_FIELDS are serialized.
+
+        contact (ContactResponseSchema): Contact associated with
+            the opportunity. Only the id and name fields are serialized.
+    """
     id = fields.Integer()
     code = fields.String()
     last_activity_at = fields.DateTime(allow_none=True)
@@ -300,19 +542,22 @@ class OpportunitySummarySchema(Schema):
     contact = fields.Nested(ContactResponseSchema(only=("id", "name")))
 
 
-class AcquisitionCostInputSchema(BaseSchema):
-    name = fields.String(required=True, validate=validate.Length(min=1, max=512))
-    cost = _money(required=True, validate=NON_NEGATIVE_MONEY)
-
-
 class OpportunityFinanceUpdateSchema(_OpportunityFields, BaseSchema):
-    """PATCH body. property_id is immutable (a different property is a different
-        opportunity) and phase_id changes only through the phase endpoint, so that
-        history and last_activity_at are always updated."""
+    """
+    Schema for partially updating an opportunity's financial and business details.
 
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("partial", True)
-        super().__init__(*args, **kwargs)
+    Inherits the editable business fields from _OpportunityFields.
+    All fields are optional, but at least one field must be provided.
+
+    Attributes:
+        other_costs (list[AcquisitionCostInputSchema] | None): Additional
+            acquisition costs associated with the opportunity.
+            Each item contains a name, cost and optional ID.
+            Maximum of 50 items.
+
+    Raises:
+        ValidationError: If no fields are provided for the update.
+    """
 
     other_costs = fields.List(
         fields.Nested(AcquisitionCostInputSchema), validate=validate.Length(max=50)
@@ -324,13 +569,60 @@ class OpportunityFinanceUpdateSchema(_OpportunityFields, BaseSchema):
             raise ValidationError("At least one field must be provided.", field_name="_schema")
 
 
-class AcquisitionCostSchema(Schema):
-    id = fields.Integer()
-    name = fields.String()
-    cost = _money()
-
-
 class OpportunityFinanceSchema(_OpportunityFields, Schema):
+    """
+    Schema representing the financial information of an opportunity.
+
+    Inherits the financial and business fields from _OpportunityFields.
+
+    Attributes:
+        id (int): Unique identifier of the opportunity.
+
+        other_costs (list[AcquisitionCostSchema]): Additional acquisition
+            costs associated with the opportunity.
+
+        financials (dict | None): Calculated financial breakdown of the
+            opportunity, generated by compute_financials().
+            Returns None until both purchase_price and expected_sale_price
+            are available.
+
+            Contains:
+                expected_sale_price (str): Expected property sale price.
+
+                total_investment (str): Total estimated investment,
+                    including acquisition costs, works and commission.
+
+                taxes_and_fees (str): Sum of IMT, stamp tax and
+                    registry costs.
+
+                commission_value (str): Estimated commission
+                    including VAT.
+
+                other_costs_total (str): Total additional acquisition costs.
+
+                total_estimated_margin (str): Estimated margin after IRC.
+
+                total_margin_percentage (str): Estimated margin as a
+                    percentage of the expected sale price.
+
+                active_investor_margin (str): Estimated margin allocated
+                    to active investors.
+
+                active_investor_margin_percent (str): Active investor
+                    margin as a percentage of the expected sale price.
+
+                passive_investor_margin (str): Estimated margin allocated
+                    to passive investors, after applicable tax.
+
+                passive_investor_margin_percent (str): Passive investor
+                    margin as a percentage of the expected sale price.
+
+                roi_percentage (str | None): Return on investment,
+                    expressed as a percentage.
+
+                annualized_roi_percentage (str | None): Annualized return
+                    on investment, expressed as a percentage.
+    """
     id = fields.Integer()
     other_costs = fields.Nested(AcquisitionCostSchema, many=True)
     financials = fields.Method("get_financials")
@@ -354,15 +646,28 @@ class OpportunityFinanceSchema(_OpportunityFields, Schema):
         )
 
 
-class PhaseHistoryItemSchema(Schema):
-    previous_phase = fields.String()
-    phase = fields.String()
-    changed_at = fields.DateTime()
-    note = fields.String(allow_none=True)
-
+# --------------------------------------------------------------------------- #
+# Link schema for property menu
+# --------------------------------------------------------------------------- #
 
 class OportunityLinkResponse(BaseSchema):
-    """Work resumed information for property links"""
+    """
+    Schema representing an opportunity link associated with a property.
+
+    Used to provide opportunity information on the corresponding 
+    property menu.
+
+    Attributes:
+        type (str): Constant value "opportunity", identifying the
+            linked resource type.
+
+        id (int): Unique identifier of the opportunity.
+
+        code (str): Opportunity reference code.
+
+        phase (str): Name of the opportunity's current phase,
+            extracted from PhaseResponseSchema.
+    """
     type = fields.Constant("opportunity")
     id = fields.Integer()
     code = fields.String()

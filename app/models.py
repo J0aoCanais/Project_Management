@@ -539,8 +539,6 @@ class Opportunity(Base):
     purchase_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     work_cost: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     expected_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
-    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     term_months: Mapped[Optional[int]] = mapped_column(Integer)
     imt: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     stamp_tax: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
@@ -552,6 +550,8 @@ class Opportunity(Base):
     commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
     commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
 
+    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     phase_id: Mapped[int] = mapped_column(

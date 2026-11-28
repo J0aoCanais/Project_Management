@@ -12,11 +12,11 @@ from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
 from ..models import AcquisitionCost, Contact, Opportunity, ActivityLog, Phase, Property, Lead, PhaseHistory, Zone
+from ..schemas.leads_schema import ALLOWED_LEAD_STATUSES
 from ..schemas.opportunity_schema import (
     OpportunityCreateSchema,
     OpportunityListQuerySchema,
     OpportunityListItemSchema,
-    OpportunityResponseSchema,
     OpportunityPhaseChangeSchema,
     OpportunityActivitySchema,
     OpportunitySummarySchema,
@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 opportunities_bp = Blueprint("opportunities", __name__)
 
 opportunity_create_schema = OpportunityCreateSchema()
-opportunity_response_schema = OpportunityResponseSchema()
 opportunity_list_schema = OpportunityListQuerySchema()
 opportunity_list_item_schema = OpportunityListItemSchema()
 opportunity_phase_change_schema = OpportunityPhaseChangeSchema()
@@ -321,6 +320,8 @@ def create_opportunity():
         return _fail({"server": ["Internal server error"]}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     prop = lead.property
+    if prop is None:
+        return _fail({"error": ["Lead has no associated property"]}, HTTPStatus.BAD_REQUEST)
 
     # Server-controlled values go last so they always win.
     data = {
@@ -332,6 +333,7 @@ def create_opportunity():
     }
     opportunity = Opportunity(**data)
     opportunity.lead = lead
+    lead.status = ALLOWED_LEAD_STATUSES[-2] # Pass lead to converted
 
     enter_phase(opportunity, phase)
 
@@ -355,8 +357,7 @@ def create_opportunity():
         "Opportunity %s created for property %s by user %s",
         opportunity.id, prop.id, current_user.id,
     )
-    return jsonify(opportunity_response_schema.dump(opportunity)), HTTPStatus.CREATED
-
+    return jsonify(opportunity_summary_schema.dump(opportunity)), HTTPStatus.CREATED
 
 
 @opportunities_bp.patch("/<int:opportunity_id>/phase")
@@ -400,7 +401,7 @@ def change_opportunity_phase(opportunity_id: int):
         db.session.rollback()
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
-    return jsonify(opportunity_response_schema.dump(opportunity)), HTTPStatus.OK
+    return jsonify(opportunity_summary_schema.dump(opportunity)), HTTPStatus.OK
 
 
 @opportunities_bp.patch("/<int:opportunity_id>")
