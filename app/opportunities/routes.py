@@ -472,3 +472,37 @@ def delete_opportunity(opportunity_id):
         return jsonify(
                     {"errors": {"server": ["Internal server error"]}}
                 ), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+
+@opportunities_bp.delete("/<int:opportunity_id>/finance/<cost_id>")
+@owner_required
+def delete_opportunity_other_cost(opportunity_id, cost_id):
+    """Deletes one other cost of an opportunity"""
+    try:
+        cost = db.session.execute(
+            db.select(AcquisitionCost).where(
+                AcquisitionCost.id == cost_id,
+                AcquisitionCost.opportunity_id == opportunity_id,
+            )
+        ).scalars().one_or_none()
+        
+        if cost is None:
+            return jsonify({"errors": {"id": ["Cost not found"]}}), HTTPStatus.NOT_FOUND
+
+        opportunity = db.session.get(Opportunity, opportunity_id)
+        opportunity.last_activity_at = datetime.now(timezone.utc)
+        log_activity(opportunity, 1)
+        
+        db.session.delete(cost)
+        db.session.commit()
+        
+        return "", HTTPStatus.NO_CONTENT
+    
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to delete cost %s of opportunity %s", cost_id, opportunity_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+
