@@ -548,6 +548,7 @@ class Opportunity(Base):
     irc: Mapped[Optional[int]] = mapped_column(Integer)
     active_investor_percentage: Mapped[Optional[int]] = mapped_column(Integer)
     passive_investor_profile: Mapped[Optional[str]] = mapped_column(Text)
+    passive_investor_tax: Mapped[Optional[int]] = mapped_column(Integer)
     commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
     commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
 

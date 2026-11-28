@@ -102,6 +102,7 @@ def upgrade():
 
     with op.batch_alter_table('opportunity', schema=None) as batch_op:
         batch_op.add_column(sa.Column('phase_entered_at', sa.DateTime(timezone=True), nullable=True))
+        batch_op.add_column(sa.Column('passive_investor_tax', sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column('commission_percentage', sa.Numeric(precision=5, scale=2), nullable=True))
         batch_op.add_column(sa.Column('commission_vat_percentage', sa.Numeric(precision=5, scale=2), nullable=True))
         batch_op.add_column(sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True))
@@ -123,6 +124,7 @@ def downgrade():
         batch_op.drop_column('deleted_at')
         batch_op.drop_column('commission_vat_percentage')
         batch_op.drop_column('commission_percentage')
+        batch_op.drop_column('passive_investor_tax')
         batch_op.drop_column('phase_entered_at')
 
     with op.batch_alter_table('investor_profile', schema=None) as batch_op:

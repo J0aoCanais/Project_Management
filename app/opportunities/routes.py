@@ -113,7 +113,7 @@ def get_opportunities():
                 contains_eager(Opportunity.contact),
                 joinedload(Opportunity.phase),
             )
-            .where(Property.deleted_at.is_(None))
+            .where(Property.deleted_at.is_(None), Opportunity.deleted_at.is_(None))
         )
         
         search_term = params["q"]
@@ -181,7 +181,7 @@ def get_opportunity_summary(opportunity_id):
                 contains_eager(Opportunity.contact),
                 joinedload(Opportunity.phase),
             )
-            .where(Opportunity.id == opportunity_id)
+            .where(Opportunity.id == opportunity_id, Opportunity.deleted_at.is_(None))
         )
 
         opportunity = db.session.execute(stmt).scalars().unique().one_or_none()
@@ -216,7 +216,7 @@ def get_opportunity_finance(opportunity_id):
         stmt = (
             db.select(Opportunity)
             .options(selectinload(Opportunity.other_costs))
-            .where(Opportunity.id == opportunity_id)
+            .where(Opportunity.id == opportunity_id, Opportunity.deleted_at.is_(None))
         )
         opportunity = db.session.execute(stmt).scalars().one_or_none()
         if opportunity is None:
@@ -240,7 +240,7 @@ def get_opportunity_phase_history(opportunity_id):
         stmt = (
             db.select(Opportunity)
             .options(selectinload(Opportunity.phase_histories).joinedload(PhaseHistory.phase))
-            .where(Opportunity.id == opportunity_id)
+            .where(Opportunity.id == opportunity_id, Opportunity.deleted_at.is_(None))
         )
         opportunity = db.session.execute(stmt).scalars().one_or_none()
         if opportunity is None:
@@ -359,12 +359,19 @@ def create_opportunity():
 
 
 
-@opportunities_bp.post("/<int:opportunity_id>/phase")
+@opportunities_bp.patch("/<int:opportunity_id>/phase")
 @owner_required
 def change_opportunity_phase(opportunity_id: int):
     """Moves an opportunity to another phase"""
 
-    opportunity = db.session.get(Opportunity, opportunity_id, with_for_update=True)
+    opportunity = db.session.scalars(
+        db.select(Opportunity)
+        .where(
+            Opportunity.id == opportunity_id,
+            Opportunity.deleted_at.is_(None),
+        )
+        .with_for_update()
+    ).one_or_none()
     if opportunity is None:
         return _fail({"id": ["Opportunity not found"]}, HTTPStatus.NOT_FOUND)
     
@@ -401,7 +408,14 @@ def change_opportunity_phase(opportunity_id: int):
 def update_opportunity_finance(opportunity_id):
     """Saves the financial analysis; other_costs, when sent, replaces the whole list"""
 
-    opportunity = db.session.get(Opportunity, opportunity_id, with_for_update=True)
+    opportunity = db.session.scalars(
+        db.select(Opportunity)
+        .where(
+            Opportunity.id == opportunity_id,
+            Opportunity.deleted_at.is_(None),
+        )
+        .with_for_update()
+    ).one_or_none()
     if opportunity is None:
         return _fail({"id": ["Opportunity not found"]}, HTTPStatus.NOT_FOUND)
 
@@ -420,7 +434,8 @@ def update_opportunity_finance(opportunity_id):
             setattr(opportunity, field, value)
 
         if other_costs is not None:
-            opportunity.other_costs = [AcquisitionCost(**c) for c in other_costs]
+            for c in other_costs:
+                opportunity.other_costs.append(AcquisitionCost(**c))
 
         log_activity(opportunity, 1)
 
@@ -444,11 +459,12 @@ def update_opportunity_finance(opportunity_id):
 @opportunities_bp.delete("/<int:opportunity_id>")
 @owner_required
 def delete_opportunity(opportunity_id):
-    #TODO: make this a clean soft/hard delete (To be Decided)
     """Naive delete of opportunity from db"""
     try:
         opportunity = db.session.get(Opportunity, opportunity_id)
-        db.session.delete(opportunity)
+        if opportunity is None:
+            return _fail({"id": ["Opportunity not found"]}, HTTPStatus.NOT_FOUND)
+        opportunity.deleted_at = datetime.now(timezone.utc)
         db.session.commit()
         return "", HTTPStatus.NO_CONTENT
     except Exception:

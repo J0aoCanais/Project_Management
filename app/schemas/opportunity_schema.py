@@ -33,18 +33,10 @@ PROPERTY_SUMMARY_FIELDS = ("id", "typology", "zone", "area_m2", "asking_price", 
 
 MAX_TERM_MONTHS = 600
 
-OPPORTUNITY_SORTABLE_FIELDS = (
-    "last_activity_at",
-    "expected_sale_price",
-    "purchase_price",
-    "work_cost",
-    "term_months",
-    "id",
-)
-
 ID = validate.Range(min=1)
 NON_NEGATIVE_MONEY = validate.Range(min=Decimal(0), max=MAX_MONEY)
 
+ALLOWED_PASSIVE_PROFILES=["Particular", "Empresa"]
 
 def _money(**kwargs):
     return fields.Decimal(places=2, as_string=True, allow_nan=False, **kwargs)
@@ -72,10 +64,14 @@ def compute_financials(
     imt,
     stamp_tax,
     registry_costs,
+    irc,
     commission_percentage,
     commission_vat_percentage,
     term_months,
     other_costs_total,
+    active_investor_percentage,
+    passive_investor_profile,
+    passive_investor_tax
 ):
     """Derived figures for the detail view. Returns None until at least the
     purchase price and expected sale price are known.
@@ -102,22 +98,34 @@ def compute_financials(
     taxes_and_fees = d(imt) + d(stamp_tax) + d(registry_costs)
     other = d(other_costs_total)
     investment = d(purchase_price) + taxes_and_fees + d(work_cost) + commission + other
-    margin = sale - investment
+    margin = (sale - investment) * (100-irc)/100
     roi = margin / investment if investment else None
     
     annualized_roi = None
     if roi is not None and term_months and roi > -1:
         annualized_roi = Decimal(str((1 + float(roi)) ** (12 / term_months) - 1))
 
+    active_margin = margin * active_investor_percentage/100
+
+    if passive_investor_profile == ALLOWED_PASSIVE_PROFILES[0] or d(term_months) > 12:
+        passive_tax = passive_investor_tax
+    else:
+        passive_tax = 0
+
+    passive_margin = (margin - active_margin) *  (100-passive_tax)/100
+
     return {
+        "expected_sale_price": q(sale),
         "total_investment": q(investment),
-        "purchase_price": q(d(purchase_price)),
         "taxes_and_fees": q(taxes_and_fees),
-        "work_cost": q(d(work_cost)),
         "commission_value": q(commission),
         "other_costs_total": q(other),
-        "estimated_margin": q(margin),
-        "margin_percentage": q(margin / sale * 100) if sale else None,
+        "total_estimated_margin": q(margin),
+        "total_margin_percentage": q(margin / sale * 100) if sale else None,
+        "active_investor_margin": q(active_margin),
+        "active_investor_margin_percent": q(active_margin/sale * 100),
+        "passive_investor_margin": q(passive_margin),
+        "passive_investor_margin_percent": q(passive_margin/sale * 100),
         "roi_percentage": q(roi * 100) if roi is not None else None,
         "annualized_roi_percentage": q(annualized_roi * 100) if annualized_roi is not None else None,
     }
@@ -146,7 +154,10 @@ class _OpportunityFields:
         allow_none=True, strict=True, validate=validate.Range(min=0, max=100)
     )
     passive_investor_profile = fields.String(
-        allow_none=True, validate=validate.Length(max=MAX_LONG_TEXT)
+        allow_none=True, validate=validate.OneOf(ALLOWED_PASSIVE_PROFILES)
+    )
+    passive_investor_tax = fields.Integer(
+        allow_none=True, strict=True, validate=validate.Range(min=0, max=100)
     )
     
     commission_percentage = _percentage(allow_none=True)
@@ -236,12 +247,11 @@ class OpportunityListItemSchema(Schema):
     #return profit expected
     profit = fields.Method("get_profit")
 
-    # TODO: Change this to check a new field "phase_started_at"
     def get_days_since_last_activity(self, obj):
-        if obj.last_activity_at is None:
+        if obj.phase_entered_at is None:
             return None
 
-        return (datetime.now(timezone.utc) - obj.last_activity_at).days
+        return (datetime.now(timezone.utc) - obj.phase_entered_at).days
 
     def get_profit(self, obj):
         if obj.expected_sale_price is None or obj.purchase_price is None or obj.irc is None:
@@ -320,17 +330,8 @@ class AcquisitionCostSchema(Schema):
     cost = _money()
 
 
-class OpportunityFinanceSchema(Schema):
+class OpportunityFinanceSchema(_OpportunityFields, Schema):
     id = fields.Integer()
-    purchase_price = _money(allow_none=True)
-    imt = _money(allow_none=True)
-    stamp_tax = _money(allow_none=True)
-    registry_costs = _money(allow_none=True)
-    work_cost = _money(allow_none=True)
-    expected_sale_price = _money(allow_none=True)
-    term_months = fields.Integer(allow_none=True)
-    commission_percentage = _percentage(allow_none=True)
-    commission_vat_percentage = _percentage(allow_none=True)
     other_costs = fields.Nested(AcquisitionCostSchema, many=True)
     financials = fields.Method("get_financials")
 
@@ -342,10 +343,14 @@ class OpportunityFinanceSchema(Schema):
             registry_costs=obj.registry_costs,
             work_cost=obj.work_cost,
             expected_sale_price=obj.expected_sale_price,
+            irc=obj.irc,
             commission_percentage=obj.commission_percentage,
             commission_vat_percentage=obj.commission_vat_percentage,
             term_months=obj.term_months,
             other_costs_total=sum((Decimal(str(c.cost)) for c in obj.other_costs), Decimal("0")),
+            active_investor_percentage = obj.active_investor_percentage,
+            passive_investor_profile=obj.passive_investor_profile,
+            passive_investor_tax=obj.passive_investor_tax
         )
 
 
