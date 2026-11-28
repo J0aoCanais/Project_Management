@@ -491,7 +491,6 @@ def delete_opportunity_other_cost(opportunity_id, cost_id):
             return jsonify({"errors": {"id": ["Cost not found"]}}), HTTPStatus.NOT_FOUND
 
         opportunity = db.session.get(Opportunity, opportunity_id)
-        opportunity.last_activity_at = datetime.now(timezone.utc)
         log_activity(opportunity, 1)
         
         db.session.delete(cost)
