@@ -30,7 +30,8 @@ from .properties_schema import MAX_LONG_TEXT, MAX_MONEY, PropertyResponseSchema
 from .contacts_schema import  ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
 
-PROPERTY_SUMMARY_FIELDS = ("id", "typology", "zone", "area_m2", "asking_price", "vvr", "visit_date", "notes")
+# address/code/property_type/sale_motive: the board and the detail show the property without a second request.
+PROPERTY_SUMMARY_FIELDS = ("id", "code", "address", "property_type", "sale_motive", "typology", "zone", "area_m2", "asking_price", "vvr", "visit_date", "notes")
 
 MAX_TERM_MONTHS = 600
 

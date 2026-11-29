@@ -55,8 +55,11 @@ export function useCreateOpportunity() {
       Promise.all([
         storeDetail(client, detail),
         client.invalidateQueries({ queryKey: ["documentOwners", "opportunity"] }),
-        // O imóvel de onde foi criada passa a mostrá-la nas ligações.
+        // O imóvel de onde foi criada passa a mostrá-la nas ligações, e a lead fica Convertida.
         detail.property.id !== undefined && client.invalidateQueries({ queryKey: ["property", detail.property.id] }),
+        client.invalidateQueries({ queryKey: ["properties"] }),
+        client.invalidateQueries({ queryKey: ["leads"] }),
+        client.invalidateQueries({ queryKey: ["opportunityOptions"] }),
       ]),
   });
 }
@@ -127,7 +130,7 @@ export function useRejectOpportunity() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => rejectOpportunity(id, reason),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (detail) => Promise.all([storeDetail(client, detail), client.invalidateQueries({ queryKey: ["properties"] })]),
   });
 }
 
