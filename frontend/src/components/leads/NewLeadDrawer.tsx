@@ -1,107 +1,288 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-import { useCreateLead, useLeadSources } from "../../hooks/useLeads";
-import { LEAD_TEXT_LIMITS, leadNameError, optionalTextError, phoneError, sanitizePhone } from "../../lib/leadRules";
-import { leadContactOptions, zoneOptions } from "../../temp";
+import type { Lead } from "../../api/leadsApi";
+import type { CompactPropertyValues } from "../../api/propertiesApi";
+import { useContacts, useContactTypeOptions } from "../../hooks/useContacts";
+import { useCreateLead, useLeadSources, useUpdateLead } from "../../hooks/useLeads";
+import { useZones } from "../../hooks/useZones";
+import { contactErrors } from "../../lib/contactRules";
+import { contactToForm, emptyContactForm, formToContactInput, type ContactFormValues } from "../../lib/contactForm";
+import { LEAD_TEXT_LIMITS } from "../../lib/leadRules";
+import { compactPropertyErrors } from "../../lib/propertyRules";
+import { leadStatusOptions } from "../../temp";
 import Button from "../ui/Button";
 import Drawer from "../ui/Drawer";
 import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
 import Select from "../ui/Select";
 import SegmentedChoice from "../ui/SegmentedChoice";
+import ContactForm from "../contacts/ContactForm";
+import PropertyForm from "../properties/PropertyForm";
 import { inputClasses } from "../ui/inputClasses";
 
 interface Props {
   onClose: () => void;
+  lead?: Lead;
+  onCreated?: (lead: Lead) => void;
 }
 
-const FORM_ID = "nova-lead";
+const FORM_ID = "lead-form";
+const emptyProperty: CompactPropertyValues = {
+  propertyType: "",
+  saleMotive: "",
+  zoneId: "",
+  contactOwns: "",
+  typology: "",
+  address: "",
+  district: "",
+};
+const emptyNewContact: ContactFormValues = { ...emptyContactForm, type: "" };
 
-function NewLeadDrawer({ onClose }: Props) {
-  const { data: sources = [] } = useLeadSources();
+function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
+  const sourcesQuery = useLeadSources();
+  const contactsQuery = useContacts();
+  const contactTypesQuery = useContactTypeOptions();
+  const zonesQuery = useZones();
   const create = useCreateLead();
-  const [mode, setMode] = useState<"existing" | "new">("new");
-  const [contactName, setContactName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [referredBy, setReferredBy] = useState("");
-  const [zone, setZone] = useState("");
-  const [source, setSource] = useState("");
-  const [message, setMessage] = useState("");
+  const update = useUpdateLead(lead?.id ?? 0);
+  const [mode, setMode] = useState<"existing" | "new">(lead ? "existing" : "new");
+  const [contactId, setContactId] = useState(lead ? String(lead.contactId) : "");
+  const [contactValues, setContactValues] = useState<ContactFormValues>(lead
+    ? { ...emptyContactForm, name: lead.contactName, phone: lead.phone }
+    : emptyNewContact);
+  const [propertyValues, setPropertyValues] = useState<CompactPropertyValues>(
+    lead?.property
+      ? {
+          ...emptyProperty,
+          propertyType: lead.property.propertyType,
+          saleMotive: lead.property.saleMotive,
+          zoneId: String(lead.property.zoneId),
+          typology: lead.property.typology ?? "",
+          address: lead.property.address ?? "",
+          district: lead.property.district ?? "",
+        }
+      : emptyProperty,
+  );
+  const [sourceId, setSourceId] = useState(lead ? String(lead.sourceId) : "");
+  const [consultantId, setConsultantId] = useState(lead?.consultant ? String(lead.consultant.id) : "");
+  const [message, setMessage] = useState(lead?.message ?? "");
   const [showErrors, setShowErrors] = useState(false);
 
-  const errors = {
-    contactName: mode === "new" ? leadNameError(contactName) : contactName ? undefined : "Escolha o contacto.",
-    phone: mode === "new" ? phoneError(phone) : undefined,
-    zone: zone ? undefined : "Escolha a zona.",
-    source: source ? undefined : "Indique a origem.",
-    referredBy: optionalTextError(referredBy, LEAD_TEXT_LIMITS.referredBy),
-    message: optionalTextError(message, LEAD_TEXT_LIMITS.message),
-  };
+  useEffect(() => {
+    const contact = contactsQuery.data?.find((item) => item.id === lead?.contactId);
+    if (lead && contact) setContactValues(contactToForm(contact));
+  }, [contactsQuery.data, lead]);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const contacts = contactsQuery.data ?? [];
+  const consultants = contacts.filter((contact) => contact.roles.some((role) => role.toLowerCase() === "consultor"));
+  const zones = zonesQuery.data ?? [];
+  const propertyZones = lead?.property && !zones.some((zone) => zone.id === lead.property?.zoneId)
+    ? [...zones, { id: lead.property.zoneId, name: lead.property.zone }]
+    : zones;
+  const sources = sourcesQuery.data ?? [];
+  const sourceOptions = lead && !sources.some((source) => source.id === lead.sourceId)
+    ? [...sources, { id: lead.sourceId, name: lead.source }]
+    : sources;
+  const contactZoneOptions = zones.map((zone) => zone.name);
+  const consultantOptions = lead?.consultant && !consultants.some((contact) => contact.id === lead.consultant?.id)
+    ? [...consultants, { id: lead.consultant.id, name: lead.consultant.name }]
+    : consultants;
+  const selectedContact = contacts.find((contact) => contact.id === Number(contactId));
+  const typeOptions = contactTypesQuery.data ?? [];
+  const typeError = !contactValues.type || !typeOptions.includes(contactValues.type)
+    ? "Escolha o tipo de contacto."
+    : undefined;
+  const errors = {
+    contact: lead ? {} : mode === "new" ? contactErrors(contactValues) : contactId && selectedContact ? {} : { name: "Escolha o contacto." },
+    type: mode === "new" ? typeError : undefined,
+    property: lead ? {} : compactPropertyErrors(propertyValues, zones.map((zone) => zone.id)),
+    source: sourceOptions.some((source) => source.id === Number(sourceId)) ? undefined : "Indique a origem.",
+    consultant: consultantId && !consultants.some((contact) => contact.id === Number(consultantId)) ? "Escolha um consultor válido." : undefined,
+    message: message.length > LEAD_TEXT_LIMITS.message ? `Máximo de ${LEAD_TEXT_LIMITS.message} caracteres.` : undefined,
+  };
+  const mutation = lead ? update : create;
+  const submitDisabled =
+    mutation.isPending ||
+    sourcesQuery.isLoading ||
+    (!lead && zonesQuery.isLoading) ||
+    (mode === "new" && contactTypesQuery.isLoading) ||
+    sourcesQuery.isError ||
+    (!lead && zonesQuery.isError) ||
+    (!lead && mode === "existing" && (contactsQuery.isLoading || contactsQuery.isError)) ||
+    (mode === "new" && contactTypesQuery.isError);
+  const serverError = mutation.error instanceof Error ? mutation.error.message : undefined;
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
     setShowErrors(true);
-    if (Object.values(errors).some(Boolean)) return;
+    if (
+      Object.keys(errors.contact).length ||
+      errors.type ||
+      Object.keys(errors.property).length ||
+      errors.source ||
+      errors.consultant ||
+      errors.message
+    ) return;
+
+    const property = {
+      propertyType: propertyValues.propertyType,
+      saleMotive: propertyValues.saleMotive,
+      zoneId: Number(propertyValues.zoneId),
+      contactOwns: propertyValues.contactOwns === "Sim",
+      typology: propertyValues.typology || undefined,
+      address: propertyValues.address.trim() || undefined,
+      district: propertyValues.district || undefined,
+    };
+    const leadSourceId = Number(sourceId);
+    const selectedConsultantId = consultantId ? Number(consultantId) : null;
+    if (lead) {
+      update.mutate(
+        { leadSourceId, consultantId: selectedConsultantId, message: message.trim() },
+        { onSuccess: onClose },
+      );
+      return;
+    }
+
     create.mutate(
-      { contactName: contactName.trim(), phone: phone.trim(), referredBy: referredBy.trim(), zone, source, message: message.trim() },
-      { onSuccess: onClose },
+      mode === "existing"
+        ? {
+            leadSourceId,
+            consultantId: selectedConsultantId ?? undefined,
+            message: message.trim(),
+            property,
+            contactId: Number(contactId),
+          }
+        : {
+            leadSourceId,
+            consultantId: selectedConsultantId ?? undefined,
+            message: message.trim(),
+            property,
+            newContact: formToContactInput(contactValues),
+          },
+      {
+        onSuccess: (createdLead) => {
+          onCreated?.(createdLead);
+          onClose();
+        },
+      },
     );
   };
 
   return (
     <Drawer
-      title="Nova lead"
-      subtitle="Entra com o estado Nova"
+      title={lead ? "Editar lead" : "Nova lead"}
+      subtitle={lead ? "Atualize a origem, o consultor e a mensagem." : `A lead será criada com o estado ${leadStatusOptions[0]}.`}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" type="submit" form={FORM_ID} disabled={create.isPending}>
-            Criar lead
+          <Button variant="primary" type="submit" form={FORM_ID} disabled={submitDisabled}>
+            {mutation.isPending ? "A guardar…" : lead ? "Guardar alterações" : "Criar lead"}
           </Button>
         </>
       }
     >
-      <form id={FORM_ID} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
-        {create.isError && <Notice tone="warning">Não foi possível criar a lead. Tente novamente.</Notice>}
-        <SegmentedChoice
-          label="Tipo de contacto"
-          value={mode}
-          onChange={(value) => {
-            setMode(value);
-            setContactName("");
-          }}
-          options={[
-            { value: "existing", label: "Escolher existente" },
-            { value: "new", label: "Criar novo" },
-          ]}
-        />
-        {mode === "existing" ? (
-          <FormField label="Contacto" error={showErrors ? errors.contactName : undefined}>
-            <Select value={contactName} onChange={setContactName} options={leadContactOptions} placeholder="Selecionar contacto…" />
-          </FormField>
-        ) : (
-          <>
-            <FormField label="Nome" error={showErrors ? errors.contactName : undefined}>
-              <input className={inputClasses} value={contactName} maxLength={LEAD_TEXT_LIMITS.contactName} onChange={(e) => setContactName(e.target.value)} autoFocus />
-            </FormField>
-            <FormField label="Telemóvel" error={showErrors ? errors.phone : undefined}>
-              <input className={inputClasses} type="tel" inputMode="tel" placeholder="912 345 678" value={phone} maxLength={LEAD_TEXT_LIMITS.phone} onChange={(e) => setPhone(sanitizePhone(e.target.value))} />
-            </FormField>
-          </>
+      <form id={FORM_ID} noValidate onSubmit={handleSubmit} className="grid gap-4">
+        {serverError && <Notice tone="warning">{serverError}</Notice>}
+        {(sourcesQuery.isError || (!lead && zonesQuery.isError) || (mode === "new" && contactTypesQuery.isError)) && (
+          <Notice tone="warning">Não foi possível carregar as opções necessárias. Tente novamente.</Notice>
         )}
-        <FormField label="Zona" error={showErrors ? errors.zone : undefined}>
-          <Select value={zone} onChange={setZone} options={zoneOptions} placeholder="Selecionar zona…" />
-        </FormField>
-        <FormField label="Origem" error={showErrors ? errors.source : undefined}>
-          <Select value={source} onChange={setSource} options={sources} placeholder="Selecionar origem…" />
-        </FormField>
-        <FormField label="Referenciado por (opcional)" error={showErrors ? errors.referredBy : undefined}>
-          <input className={inputClasses} value={referredBy} maxLength={LEAD_TEXT_LIMITS.referredBy} onChange={(e) => setReferredBy(e.target.value)} />
-        </FormField>
-        <FormField label="Mensagem recebida (opcional)" error={showErrors ? errors.message : undefined}>
-          <textarea className={`${inputClasses} resize-none wrap-anywhere`} rows={3} value={message} maxLength={LEAD_TEXT_LIMITS.message} onChange={(e) => setMessage(e.target.value)} />
-        </FormField>
+
+        {!lead && (
+          <SegmentedChoice
+            label="Contacto da lead"
+            value={mode}
+            onChange={(value) => {
+              setMode(value);
+              setContactId("");
+              setContactValues(emptyNewContact);
+            }}
+            options={[
+              { value: "existing", label: "Contacto existente" },
+              { value: "new", label: "Novo contacto" },
+            ]}
+          />
+        )}
+
+        <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
+          <h2 className="text-sm font-semibold">Contacto</h2>
+          {mode === "existing" ? (
+            <FormField label="Contacto" error={showErrors ? errors.contact.name : undefined}>
+              <Select
+                value={lead ? String(lead.contactId) : contactId}
+                onChange={setContactId}
+                options={contacts.map((contact) => ({
+                  value: String(contact.id),
+                  label: contact.phone ? `${contact.name} · ${contact.phone}` : contact.name,
+                }))}
+                placeholder={contactsQuery.isLoading ? "A carregar contactos…" : "Selecionar contacto…"}
+                disabled={!!lead || contactsQuery.isLoading || contactsQuery.isError}
+                invalid={showErrors && !!errors.contact.name}
+              />
+              {contactsQuery.isError && <span className="mt-1 block text-xs text-danger">Não foi possível carregar os contactos.</span>}
+            </FormField>
+          ) : (
+            <ContactForm
+              embedded
+              values={contactValues}
+              onChange={setContactValues}
+              errors={contactErrors(contactValues)}
+              showErrors={showErrors}
+              typeOptions={typeOptions}
+              typeError={errors.type}
+              zoneOptions={contactZoneOptions}
+            />
+          )}
+        </section>
+
+        <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
+          <h2 className="text-sm font-semibold">Imóvel</h2>
+          {lead && !lead.property ? (
+            <Notice tone="warning">Esta lead não tem um imóvel associado e não pode ser editada com o novo formulário.</Notice>
+          ) : (
+            <PropertyForm
+              variant="compact"
+              values={propertyValues}
+              onChange={setPropertyValues}
+              showErrors={showErrors && !lead}
+              zones={propertyZones}
+              disabled={!!lead}
+            />
+          )}
+          {lead && <p className="text-xs text-muted">Os dados do imóvel não são editáveis nesta tarefa.</p>}
+        </section>
+
+        <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5 min-[721px]:grid-cols-2">
+          <h2 className="text-sm font-semibold min-[721px]:col-span-2">Dados da lead</h2>
+          <FormField label="Origem" error={showErrors ? errors.source : undefined}>
+            <Select
+              value={sourceId}
+              onChange={setSourceId}
+              options={sourceOptions.map((source) => ({ value: String(source.id), label: source.name }))}
+              placeholder="Selecionar origem…"
+              invalid={showErrors && !!errors.source}
+            />
+          </FormField>
+          <FormField label="Consultor">
+            <Select
+              value={consultantId}
+              onChange={setConsultantId}
+              options={consultantOptions.map((contact) => ({ value: String(contact.id), label: contact.name }))}
+              placeholder="Sem consultor"
+              invalid={showErrors && !!errors.consultant}
+            />
+            {showErrors && errors.consultant && <span className="mt-1 block text-xs text-danger">{errors.consultant}</span>}
+          </FormField>
+          <FormField label="Mensagem recebida (opcional)" error={showErrors ? errors.message : undefined} className="min-[721px]:col-span-2">
+            <textarea
+              className={`${inputClasses} resize-none wrap-anywhere`}
+              rows={3}
+              value={message}
+              maxLength={LEAD_TEXT_LIMITS.message}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+          </FormField>
+        </section>
       </form>
     </Drawer>
   );

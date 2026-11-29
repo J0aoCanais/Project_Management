@@ -10,7 +10,6 @@ import type { DashboardSummary } from "./api/dashboardApi";
 import type { DocumentOwner, DocumentOwnerKind, DocumentRecord } from "./api/documentsApi";
 import type { MovementInput } from "./api/financeApi";
 import type { PropertyDetail } from "./api/propertiesApi";
-import type { Lead, LeadContactEntry } from "./api/leadsApi";
 import type { InvestorRecord } from "./api/investorsApi";
 import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api/opportunitiesApi";
 import type { OperationDetail } from "./api/operationsApi";
@@ -104,10 +103,25 @@ export const dashboardFixture: DashboardSummary = {
   ],
 };
 
-// ---- Leads ----
+// ---- Dados de exemplo de definições ----
 
-// TODO: trocar pelo endpoint quando existir.
 export const leadSources = ["Anúncio", "Indicação", "Site", "Idealista", "Redes sociais"];
+export const leadImportColumns = [
+  "Nome",
+  "Email",
+  "Telemóvel",
+  "Tipo de contacto",
+  "Origem",
+  "Consultor",
+  "Tipo de imóvel",
+  "Motivo de venda",
+  "Zona",
+  "É proprietário?",
+  "Tipologia",
+  "Distrito",
+  "Morada",
+  "Mensagem",
+];
 
 // TODO: trocar pelo endpoint quando existir (definições).
 export const administratorRole = "Administrador";
@@ -147,33 +161,6 @@ export const movementCategoriesFixture: MovementCategory[] = [
   { id: 7, name: "Investimento", direction: "Entrada" },
   { id: 8, name: "Impostos", direction: "Saída" },
   { id: 9, name: "Financiamento bancário", direction: "Entrada" },
-];
-
-export const leads: Lead[] = [
-  { id: 1, contactName: "Marta Ribeiro", phone: "912 345 678", referredBy: "Casa Certa", zone: "Baixa", source: "Anúncio", status: "Nova", message: "Proprietária pretende vender apartamento T2 na Baixa de Coimbra.", createdAt: "2026-11-03T09:00:00.000Z" },
-  { id: 2, contactName: "João Noronha", phone: "934 102 889", referredBy: "Particular", zone: "Celas", source: "Indicação", status: "Contactada", message: "Procura uma solução de investimento.", createdAt: "2026-11-02T10:30:00.000Z" },
-  { id: 3, contactName: "Carla Mendes", phone: "966 334 120", referredBy: "Habita", zone: "Solum", source: "Site", status: "Qualificada", message: "Tem documentação pronta para análise.", createdAt: "2026-11-01T14:15:00.000Z" },
-  { id: 4, contactName: "Rui Valente", phone: "918 422 301", referredBy: "Porta 21", zone: "Alta", source: "Idealista", status: "Convertida", createdAt: "2026-10-30T11:00:00.000Z" },
-  { id: 5, contactName: "Sofia Matos", phone: "925 781 442", referredBy: "Particular", zone: "Santa Clara", source: "Redes sociais", status: "Descartada", discardReason: "Fora dos critérios de investimento", createdAt: "2026-10-28T16:45:00.000Z" },
-];
-
-export const leadContacts: Record<number, LeadContactEntry[]> = {
-  1: [
-    { id: 1, date: "2026-11-04T10:00:00.000Z", channel: "Telefone", owner: "Rodrigo Mendes", result: "Atendeu", note: "Visita marcada para 18/11/2026" },
-    { id: 2, date: "2026-11-03T15:00:00.000Z", channel: "Email", owner: "Rodrigo Mendes", result: "Enviado", note: "Pedido de documentação" },
-  ],
-};
-
-/** Contactos existentes que se podem escolher em "Nova lead". */
-export const leadContactOptions = ["Ana Lourenço", "Rodrigo Mendes", "Joana Costa"];
-
-/** Linhas mostradas ao carregar um .xlsx na importação, que ainda não é lido a sério. */
-export const leadImportSample: string[][] = [
-  ["Marta Ribeiro", "Casa Certa", "Baixa", "912 345 678", "Anúncio", "Nova", "03/11/2026"],
-  ["João Noronha", "Particular", "Celas", "934 102 889", "Indicação", "Nova", "03/11/2026"],
-  ["Carla Mendes", "Habita", "Solum", "966 334 120", "Site", "Nova", "03/11/2026"],
-  ["Rui Valente", "Porta 21", "Alta", "918 422 301", "Idealista", "Nova", "03/11/2026"],
-  ["Sofia Matos", "Particular", "Santa Clara", "925 781 442", "Redes sociais", "Nova", "03/11/2026"],
 ];
 
 // ---- Oportunidades ----
@@ -325,8 +312,8 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Baixa",
     typology: "T2",
     realPurchasePrice: 128000,
-    advertisedPrice: 239000,
-    expectedMargin: 111000,
+    expectedPrice: 239000,
+    expectedMargin: 89910,
     phaseIndex: 2,
     daysInPhase: 8,
     owner: { name: "Rodrigo Mendes" },
@@ -345,8 +332,8 @@ export const operationsFixture: OperationDetail[] = [
     ],
     constructionWorks: [{ id: 1, code: "OB-2026-003", name: "Renovação integral", status: "Em curso", startDate: "2026-11-03", endDate: "2026-11-30", budget: 45800, spent: 31970 }],
     investments: [
-      { investorId: 1, investor: "Ana Lourenço", amount: 80000, sharePercent: 46.4, returnType: "Retorno fixo", rate: 8 },
-      { investorId: 2, investor: "Manuel Gouveia", amount: 52000, sharePercent: 30.2, returnType: "Participação", rate: 25 },
+      { investorId: 1, investor: "Ana Lourenço", amount: 80000, sharePercent: 46.4, returnType: "Juro fixo", rate: 8 },
+      { investorId: 2, investor: "Manuel Gouveia", amount: 52000, sharePercent: 30.2, returnType: "Participação nos lucros", rate: 25 },
     ],
   },
   {
@@ -356,8 +343,8 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Solum",
     typology: "T1",
     realPurchasePrice: 115000,
-    advertisedPrice: 158500,
-    expectedMargin: 43500,
+    expectedPrice: 158500,
+    expectedMargin: 35235,
     phaseIndex: 0,
     daysInPhase: 4,
     owner: { name: "Sofia Lima" },
@@ -376,9 +363,9 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Santa Clara",
     typology: "T3",
     realPurchasePrice: 274000,
-    advertisedPrice: 342800,
+    expectedPrice: 342800,
     finalSalePrice: 342800,
-    expectedMargin: 68800,
+    expectedMargin: 55728,
     phaseIndex: 5,
     daysInPhase: 2,
     owner: { name: "Rodrigo Mendes" },
@@ -398,9 +385,9 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Olivais",
     typology: "T2",
     realPurchasePrice: 198000,
-    advertisedPrice: 248000,
+    expectedPrice: 248000,
     finalSalePrice: 248000,
-    expectedMargin: 50000,
+    expectedMargin: 40500,
     phaseIndex: 6,
     daysInPhase: 1,
     owner: { name: "Sofia Lima" },
@@ -415,14 +402,9 @@ export const operationsFixture: OperationDetail[] = [
   },
 ];
 
-export const opportunityOptionsFixture: OpportunityOptions = {
+export const opportunityOptionsFixture: Omit<OpportunityOptions, "leads"> = {
   zones: zoneOptions,
   managers: [rodrigo.name, sofia.name],
-  leads: [
-    { id: 1, name: "Marta Ribeiro" },
-    { id: 2, name: "João Noronha" },
-    { id: 3, name: "Carla Mendes" },
-  ],
 };
 
 // ---- Listas e valores fixos da interface ----
@@ -509,7 +491,18 @@ function dayFromToday(offset: number): string {
 // ---- Imóveis ----
 
 // TODO: trocar pelo endpoint (tipos de imóvel).
-export const propertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Loja", "Terreno"];
+export const propertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Outro", "Loja", "Terreno"];
+export const leadPropertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Outro"];
+export const saleMotiveOptions = [
+  "Divórcio ou separação",
+  "Herança",
+  "Dificuldades financeiras",
+  "Emigração ou mudança",
+  "Obras necessárias",
+  "Outra",
+];
+export const districtOptions = ["Lisboa", "Setúbal", "Outro"];
+export const contactOwnsOptions = ["Sim", "Não"];
 
 // TODO: trocar pelo endpoint quando existir. A margem estimada e as ligações são calculadas pelo servidor simulado.
 export const propertiesFixture: Omit<PropertyDetail, "estimatedProfit" | "related">[] = [

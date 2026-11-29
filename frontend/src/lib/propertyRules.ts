@@ -1,5 +1,5 @@
 import type { PropertyInput } from "../api/propertiesApi";
-import { propertyTypeOptions, typologyOptions, zoneOptions } from "../temp";
+import { districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions, zoneOptions } from "../temp";
 import { isValidIsoDate } from "./format";
 import { MONEY, fitsRule, titleError, type NumberRule } from "./opportunityRules";
 
@@ -54,7 +54,7 @@ export function propertyErrors(input: PropertyInput): PropertyErrors {
     address: titleError(input.address),
     typology: typologyOptions.includes(input.typology) ? undefined : "Escolha a tipologia.",
     zone: zoneOptions.includes(input.zone) ? undefined : "Escolha a zona.",
-    propertyType: propertyTypeOptions.includes(input.propertyType) ? undefined : "Escolha o tipo de imóvel.",
+    propertyType: leadPropertyTypeOptions.includes(input.propertyType) ? undefined : "Escolha o tipo de imóvel.",
     areaM2: areaError(input.areaM2),
     constructionYear: yearError(input.constructionYear),
     askingPrice: priceError(input.askingPrice, "o preço pedido"),
@@ -64,4 +64,20 @@ export function propertyErrors(input: PropertyInput): PropertyErrors {
     notes: (input.notes ?? "").length > PROPERTY_TEXT_LIMITS.notes ? `Máximo de ${PROPERTY_TEXT_LIMITS.notes} caracteres.` : undefined,
   };
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message)) as PropertyErrors;
+}
+
+export function compactPropertyErrors(
+  input: import("../api/propertiesApi").CompactPropertyValues,
+  zoneIds: number[],
+): Partial<Record<keyof typeof input, string>> {
+  const errors = {
+    propertyType: propertyTypeOptions.includes(input.propertyType) ? undefined : "Escolha o tipo de imóvel.",
+    saleMotive: saleMotiveOptions.includes(input.saleMotive) ? undefined : "Indique o motivo de venda.",
+    zoneId: zoneIds.includes(Number(input.zoneId)) ? undefined : "Escolha a zona.",
+    contactOwns: input.contactOwns === "Sim" || input.contactOwns === "Não" ? undefined : "Indique se é proprietário.",
+    typology: input.typology && !typologyOptions.includes(input.typology) ? "Escolha a tipologia." : undefined,
+    address: input.address.trim() ? titleError(input.address) : undefined,
+    district: input.district && !districtOptions.includes(input.district) ? "Escolha o distrito." : undefined,
+  };
+  return Object.fromEntries(Object.entries(errors).filter(([, message]) => message)) as Partial<Record<keyof typeof input, string>>;
 }

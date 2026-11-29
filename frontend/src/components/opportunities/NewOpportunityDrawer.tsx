@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import type { LeadProperty } from "../../api/leadsApi";
 import type { NewOpportunity, OpportunityDetail } from "../../api/opportunitiesApi";
 import { useCreateOpportunity, useOpportunityOptions, useUpdateOpportunity } from "../../hooks/useOpportunities";
 import Button from "../ui/Button";
@@ -15,8 +16,8 @@ import OpportunityContactField from "./OpportunityContactField";
 
 interface Props {
   onClose: () => void;
-  /** Ao converter uma lead: fica como lead de origem (fixa) e preenche a zona. */
-  fromLead?: { id: number; name: string; zone: string };
+  /** Ao converter uma lead, preenche o imóvel associado e mantém a lead como origem. */
+  fromLead?: { id: number; name: string; zone: string; property?: LeadProperty };
   /** Valores iniciais, como os de um imóvel ("Criar oportunidade" no detalhe do imóvel). */
   initial?: Partial<NewOpportunity>;
   /** Chamado depois de criar; por omissão fecha o drawer. */
@@ -32,14 +33,19 @@ function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated, oppo
   const create = useCreateOpportunity();
   const update = useUpdateOpportunity(opportunity?.id ?? Number.NaN);
   const mutation = opportunity ? update : create;
+  const leadProperty = opportunity ? undefined : fromLead?.property;
+  const propertyTitle = leadProperty
+    ? leadProperty.address || [leadProperty.propertyType, leadProperty.typology, leadProperty.zone].filter(Boolean).join(" · ")
+    : undefined;
   const start = opportunity ?? initial;
-  const [title, setTitle] = useState(start.title?.slice(0, TEXT_LIMITS.title) ?? "");
-  const [typology, setTypology] = useState(start.typology ?? "T2");
-  const [zone, setZone] = useState(opportunity?.zone ?? fromLead?.zone ?? initial.zone ?? "");
-  const [askingPrice, setAskingPrice] = useState(start.askingPrice ?? 0);
-  const [vvr, setVvr] = useState(start.vvr ?? 0);
+  const [title, setTitle] = useState((start.title ?? propertyTitle ?? "").slice(0, TEXT_LIMITS.title));
+  const [typology, setTypology] = useState(opportunity?.typology ?? leadProperty?.typology ?? initial.typology ?? "T2");
+  const [zone, setZone] = useState(opportunity?.zone ?? leadProperty?.zone ?? fromLead?.zone ?? initial.zone ?? "");
+  const [askingPrice, setAskingPrice] = useState(opportunity?.askingPrice ?? leadProperty?.askingPrice ?? initial.askingPrice ?? 0);
+  const [vvr, setVvr] = useState(opportunity?.vvr ?? leadProperty?.vvr ?? initial.vvr ?? 0);
   const [contactId, setContactId] = useState(start.contactId !== undefined ? String(start.contactId) : "");
   const [leadId, setLeadId] = useState(fromLead ? String(fromLead.id) : initial.leadId ? String(initial.leadId) : "");
+  const propertyId = leadProperty?.id ?? initial.propertyId;
   const [showErrors, setShowErrors] = useState(false);
 
   const errors = {
@@ -59,7 +65,7 @@ function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated, oppo
       return;
     }
     create.mutate(
-      { title: title.trim(), typology, zone, askingPrice, vvr, contactId: contact, leadId: leadId ? Number(leadId) : undefined, propertyId: initial.propertyId },
+      { title: title.trim(), typology, zone, askingPrice, vvr, contactId: contact, leadId: leadId ? Number(leadId) : undefined, propertyId },
       { onSuccess: (detail) => (onCreated ? onCreated(detail) : onClose()) },
     );
   };

@@ -13,6 +13,8 @@ interface Props {
 // Barra clara = planeado; barra sólida = real. As mesmas cores dos `Pill`.
 const plannedTones: Record<PillTone, string> = {
   neutral: "bg-line",
+  blue: "bg-info-soft border border-info/30",
+  brand: "bg-brand-soft border border-brand/30",
   amber: "bg-warning-soft border border-warning/30",
   green: "bg-success-soft border border-success/30",
   red: "bg-danger-soft border border-danger/30",
@@ -20,6 +22,8 @@ const plannedTones: Record<PillTone, string> = {
 
 const realTones: Record<PillTone, string> = {
   neutral: "bg-muted",
+  blue: "bg-info",
+  brand: "bg-brand",
   amber: "bg-warning",
   green: "bg-success",
   red: "bg-danger",

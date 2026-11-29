@@ -24,12 +24,12 @@ function NewOperationDrawer({ onClose, onCreated }: Props) {
   const [opportunityId, setOpportunityId] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [realPurchasePrice, setRealPurchasePrice] = useState(0);
-  const [advertisedPrice, setAdvertisedPrice] = useState(0);
+  const [expectedPrice, setExpectedPrice] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
 
   const selectedId = Number(opportunityId.split(" · ", 1)[0]);
   const selected = options?.approvedOpportunities.find((opportunity) => opportunity.id === selectedId);
-  const input: NewOperation = { opportunityId: selectedId, buyerName, realPurchasePrice, advertisedPrice };
+  const input: NewOperation = { opportunityId: selectedId, buyerName, realPurchasePrice, expectedPrice };
   const errors = operationErrors(input);
 
   const handleOpportunityChange = (value: string) => {
@@ -38,7 +38,7 @@ function NewOperationDrawer({ onClose, onCreated }: Props) {
     const opportunity = options?.approvedOpportunities.find((item) => item.id === id);
     setBuyerName(opportunity?.buyerName ?? "");
     setRealPurchasePrice(opportunity?.askingPrice ?? 0);
-    setAdvertisedPrice(opportunity?.vvr ?? 0);
+    setExpectedPrice(opportunity?.vvr ?? 0);
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -95,15 +95,15 @@ function NewOperationDrawer({ onClose, onCreated }: Props) {
             invalid={showErrors && !!errors.realPurchasePrice}
           />
         </FormField>
-        <FormField label="Preço anunciado" error={showErrors ? errors.advertisedPrice : undefined}>
+        <FormField label="Preço previsto" error={showErrors ? errors.expectedPrice : undefined}>
           <NumberInput
             min={OPERATION_MONEY_LIMIT.min}
             max={OPERATION_MONEY_LIMIT.max}
             decimals={OPERATION_MONEY_LIMIT.decimals}
             suffix="€"
-            value={advertisedPrice}
-            onChange={setAdvertisedPrice}
-            invalid={showErrors && !!errors.advertisedPrice}
+            value={expectedPrice}
+            onChange={setExpectedPrice}
+            invalid={showErrors && !!errors.expectedPrice}
           />
         </FormField>
         {!selected && !options?.approvedOpportunities.length && !optionsFailed && (

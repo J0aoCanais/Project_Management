@@ -1,5 +1,6 @@
 import type { PassiveInvestorProfile } from "../lib/taxRules";
 import * as store from "./fixtures/opportunitiesStore";
+import { listLeads } from "./leadsApi";
 
 // Alinhado com `Opportunity` e `Property` em app/models.py.
 export interface OpportunityCard {
@@ -114,7 +115,13 @@ export async function getOpportunity(id: number): Promise<OpportunityDetail> {
 }
 
 export async function getOpportunityOptions(): Promise<OpportunityOptions> {
-  return store.listOptions();
+  const [options, leads] = await Promise.all([store.listOptions(), listLeads()]);
+  return {
+    ...options,
+    leads: leads
+      .filter((lead) => lead.status !== "Convertida" && lead.status !== "Descartada" && lead.property)
+      .map((lead) => ({ id: lead.id, name: lead.contactName })),
+  };
 }
 
 export async function createOpportunity(input: NewOpportunity): Promise<OpportunityDetail> {

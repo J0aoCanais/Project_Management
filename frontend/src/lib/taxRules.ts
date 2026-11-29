@@ -125,3 +125,30 @@ export function netReturn({ grossProfit, investedCapital, termMonths, kind, caep
   const annualized = termMonths > 0 ? (cashOnCash * 12) / termMonths : 0;
   return { taxRate: rate, tax: (grossCents - netCents) / 100, netProfit, cashOnCash, annualized };
 }
+
+// --- Operações (tarefa 10): margem prevista após IRC e retorno de cada investimento. ---
+
+/** @deprecated usa `IRC_RATE`; mantido para as operações. */
+export const IRC_RATE_PERCENT = IRC_RATE;
+
+export interface IrcBreakdown {
+  preTaxMargin: number;
+  irc: number;
+  afterIrcMargin: number;
+}
+
+/** Margem antes e depois do IRC da operação. Um prejuízo não paga IRC. */
+export function calculateIrcBreakdown(preTaxMargin: number): IrcBreakdown {
+  const marginCents = toCents(preTaxMargin);
+  const ircCents = marginCents > 0 ? Math.round((marginCents * IRC_RATE) / 100) : 0;
+  return { preTaxMargin: marginCents / 100, irc: ircCents / 100, afterIrcMargin: (marginCents - ircCents) / 100 };
+}
+
+/** Retorno de um investimento: juro fixo sobre o montante, ou percentagem da margem depois de IRC. */
+export function calculateInvestorReturn(
+  investment: { returnType: string; amount: number; rate: number },
+  afterIrcMargin: number,
+): number {
+  const base = investment.returnType === "Juro fixo" ? investment.amount : Math.max(0, afterIrcMargin);
+  return Math.round(base * investment.rate) / 100;
+}

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type PillTone = "neutral" | "green" | "blue" | "amber" | "red";
+export type PillTone = "neutral" | "green" | "blue" | "amber" | "red" | "brand";
 
 interface Props {
   tone?: PillTone;
@@ -13,6 +13,7 @@ const tones: Record<PillTone, string> = {
   blue: "bg-info-soft text-info",
   amber: "bg-warning-soft text-warning",
   red: "bg-danger-soft text-danger",
+  brand: "bg-brand-soft text-brand-dark",
 };
 
 function Pill({ tone = "neutral", children }: Props) {

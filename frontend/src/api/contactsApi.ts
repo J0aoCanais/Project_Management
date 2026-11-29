@@ -54,7 +54,7 @@ export function isInvestor(contact: Pick<Contact, "roles">): boolean {
 
 // ---- Formato do Flask ----
 
-interface ApiRole {
+export interface ApiRole {
   id: number;
   name: string;
 }
@@ -133,7 +133,7 @@ async function roleIds(names: string[]): Promise<number[]> {
 }
 
 /** Corpo do pedido só com os campos enviados (o PATCH deixa os outros como estão). Strings vazias ficam null no backend. */
-async function toApi(input: Partial<ContactInput>): Promise<Record<string, unknown>> {
+export async function contactInputToApi(input: Partial<ContactInput>): Promise<Record<string, unknown>> {
   const body: Record<string, unknown> = {};
   const map: [keyof ContactInput, string][] = [
     ["name", "name"], ["email", "email"], ["phone", "phone_number"], ["company", "company_name"], ["zoneId", "zone_id"],
@@ -212,12 +212,12 @@ export async function getContact(id: number): Promise<Contact> {
 }
 
 export async function createContact(input: ContactInput): Promise<Contact> {
-  const body = await toApi({ ...input, roles: input.roles });
+  const body = await contactInputToApi({ ...input, roles: input.roles });
   return fromApi(await apiFetch<ApiContact>("/contacts/add", { method: "POST", body: JSON.stringify(body) }));
 }
 
 export async function updateContact(id: number, changes: Partial<ContactInput>): Promise<Contact> {
-  return fromApi(await apiFetch<ApiContact>(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(await toApi(changes)) }));
+  return fromApi(await apiFetch<ApiContact>(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(await contactInputToApi(changes)) }));
 }
 
 /** Soft delete: o contacto sai da lista mas o registo fica (deleted_at). */

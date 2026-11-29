@@ -28,20 +28,29 @@ interface Props {
   onSubmit?: () => void;
   /** Conteúdo antes dos campos, ex.: o aviso de erro do servidor. */
   header?: ReactNode;
+  /** Bloqueia todos os campos (ex.: enquanto se grava a lead). */
+  disabled?: boolean;
+  /** Tipos alternativos (ex.: os da lead); por defeito, os papéis do backend. */
+  typeOptions?: string[];
+  /** Erro do tipo vindo de fora (ex.: a lead exige tipo). */
+  typeError?: string;
+  /** Ignorado: as zonas vêm sempre de /api/zones. Mantido por compatibilidade. */
+  zoneOptions?: unknown;
 }
 
 /** Campos de um contacto. Partilhado por criar, editar, "Novo investidor" e a nova lead (tarefa 10). */
-function ContactForm({ values, onChange, errors, showErrors, showType = true, embedded = false, formId, onSubmit, header }: Props) {
-  const contactTypeOptions = useContactTypes();
+function ContactForm({ values, onChange, errors, showErrors, showType = true, embedded = false, formId, onSubmit, header, disabled = false, typeOptions: typeOverride, typeError }: Props) {
+  const backendTypes = useContactTypes();
+  const contactTypeOptions = typeOverride ?? backendTypes;
   const zones = useZones();
   const set = <K extends keyof ContactFormValues>(key: K, value: ContactFormValues[K]) => onChange({ ...values, [key]: value });
-  const error = (key: keyof ContactFormErrors) => (showErrors ? errors[key] : undefined);
+  const error = (key: keyof ContactFormErrors) => (showErrors ? (key === "type" ? errors.type ?? typeError : errors[key]) : undefined);
   // Um tipo que entretanto foi apagado continua visível até se escolher outro.
   const typeOptions = values.type && !contactTypeOptions.includes(values.type) ? [...contactTypeOptions, values.type] : contactTypeOptions;
   const zoneOptions = (zones.data ?? []).map((zone) => ({ value: String(zone.id), label: zone.name }));
 
   const fields = (
-    <>
+    <fieldset disabled={disabled} className="contents">
       {header}
       <FormField label="Nome" error={error("name")}>
         <input className={inputClasses} value={values.name} maxLength={CONTACT_TEXT_LIMITS.name} onChange={(e) => set("name", e.target.value)} autoFocus={!embedded} />
@@ -87,7 +96,7 @@ function ContactForm({ values, onChange, errors, showErrors, showType = true, em
           <Select value={values.consentChannel} onChange={(value) => set("consentChannel", value)} options={consentChannelOptions} placeholder="Selecionar canal…" />
         </FormField>
       )}
-    </>
+    </fieldset>
   );
 
   if (embedded) return fields;

@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from "react";
 
-import type { PropertyInput } from "../../api/propertiesApi";
-import { AREA, PROPERTY_TEXT_LIMITS, propertyErrors } from "../../lib/propertyRules";
+import type { CompactPropertyValues, PropertyInput } from "../../api/propertiesApi";
+import { AREA, PROPERTY_TEXT_LIMITS, compactPropertyErrors, propertyErrors } from "../../lib/propertyRules";
 import { MONEY, TEXT_LIMITS } from "../../lib/opportunityRules";
-import { propertyTypeOptions, typologyOptions, zoneOptions } from "../../temp";
+import { contactOwnsOptions, districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions, zoneOptions } from "../../temp";
 import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
 import NumberInput from "../ui/NumberInput";
 import Select from "../ui/Select";
 import { inputClasses } from "../ui/inputClasses";
 
-interface Props {
+interface FullProps {
+  variant?: "full";
   /** `id` do `<form>`, para o botão de submeter ficar no rodapé do drawer. */
   formId: string;
   initial?: PropertyInput;
@@ -19,16 +20,68 @@ interface Props {
   onSubmit: (input: PropertyInput) => void;
 }
 
+interface CompactProps {
+  variant: "compact";
+  values: CompactPropertyValues;
+  zones: { id: number; name: string }[];
+  onChange: (values: CompactPropertyValues) => void;
+  showErrors: boolean;
+  disabled?: boolean;
+}
+
+type Props = FullProps | CompactProps;
+
 const empty: PropertyInput = { address: "", typology: "T2", zone: "", propertyType: "Apartamento", areaM2: 0, askingPrice: 0, vvr: 0 };
 
 /** Campos do imóvel, usados para criar e para editar. */
-function PropertyForm({ formId, initial = empty, serverError, onSubmit }: Props) {
-  const [values, setValues] = useState<PropertyInput>(initial);
+function PropertyForm(props: Props) {
+  const [values, setValues] = useState<PropertyInput>(() => (props.variant === "compact" ? empty : props.initial ?? empty));
   const [showErrors, setShowErrors] = useState(false);
   const errors = propertyErrors(values);
   const set = <K extends keyof PropertyInput>(key: K, value: PropertyInput[K]) => setValues((previous) => ({ ...previous, [key]: value }));
   const shown = (key: keyof PropertyInput) => (showErrors ? errors[key] : undefined);
 
+  if (props.variant === "compact") {
+    const compactErrors = compactPropertyErrors(props.values, props.zones.map((zone) => zone.id));
+    const error = (key: keyof CompactPropertyValues) => (props.showErrors ? compactErrors[key] : undefined);
+    const setCompact = <K extends keyof CompactPropertyValues>(key: K, value: CompactPropertyValues[K]) =>
+      props.onChange({ ...props.values, [key]: value });
+    const zoneOptions = props.zones.map((zone) => ({ value: String(zone.id), label: zone.name }));
+    return (
+      <div className="grid gap-3 min-[721px]:grid-cols-2">
+        <FormField label="Tipo de imóvel" error={error("propertyType")}>
+          <Select value={props.values.propertyType} onChange={(value) => setCompact("propertyType", value)} options={leadPropertyTypeOptions} disabled={props.disabled} invalid={!!error("propertyType")} />
+        </FormField>
+        <FormField label="Motivo de venda" error={error("saleMotive")}>
+          <Select value={props.values.saleMotive} onChange={(value) => setCompact("saleMotive", value)} options={saleMotiveOptions} placeholder="Selecionar motivo…" disabled={props.disabled} invalid={!!error("saleMotive")} />
+        </FormField>
+        <FormField label="Zona" error={error("zoneId")}>
+          <Select value={props.values.zoneId} onChange={(value) => setCompact("zoneId", value)} options={zoneOptions} placeholder="Selecionar zona…" disabled={props.disabled} invalid={!!error("zoneId")} />
+        </FormField>
+        <FormField label="É proprietário?" error={error("contactOwns")}>
+          <Select value={props.values.contactOwns} onChange={(value) => setCompact("contactOwns", value)} options={contactOwnsOptions} placeholder="Selecionar…" disabled={props.disabled} invalid={!!error("contactOwns")} />
+        </FormField>
+        <FormField label="Tipologia (opcional)" error={error("typology")}>
+          <Select value={props.values.typology} onChange={(value) => setCompact("typology", value)} options={typologyOptions} placeholder="Selecionar tipologia…" disabled={props.disabled} invalid={!!error("typology")} />
+        </FormField>
+        <FormField label="Distrito (opcional)" error={error("district")}>
+          <Select value={props.values.district} onChange={(value) => setCompact("district", value)} options={districtOptions} placeholder="Selecionar distrito…" disabled={props.disabled} invalid={!!error("district")} />
+        </FormField>
+        <FormField label="Morada (opcional)" error={error("address")} className="min-[721px]:col-span-2">
+          <input
+            className={`${inputClasses} ${error("address") ? "border-danger" : ""}`}
+            value={props.values.address}
+            maxLength={TEXT_LIMITS.title}
+            placeholder="Rua, número, localidade"
+            disabled={props.disabled}
+            onChange={(event) => setCompact("address", event.target.value)}
+          />
+        </FormField>
+      </div>
+    );
+  }
+
+  const { formId, serverError, onSubmit } = props;
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setShowErrors(true);
