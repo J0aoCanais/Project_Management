@@ -35,7 +35,7 @@ function KanbanColumn({ title, count, dotClassName = "bg-muted", onDropItem, chi
         </span>
         <b className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums">{count}</b>
       </header>
-      <div className="grid min-h-[420px] content-start gap-1.5">{children}</div>
+      <div className="grid min-h-[420px] grid-cols-[minmax(0,1fr)] content-start gap-1.5">{children}</div>
     </section>
   );
 }

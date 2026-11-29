@@ -4,19 +4,20 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
 import { useConvertOpportunity, useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
-import { formatIsoDate } from "../../lib/format";
 import { OPPORTUNITY_PHASES } from "../../lib/phases";
 import DocumentsPanel from "../documents/DocumentsPanel";
 import Button from "../ui/Button";
-import Notice from "../ui/Notice";
 import PhaseStepper from "../ui/PhaseStepper";
 import Tabs from "../ui/Tabs";
 import FinanceAnalysis from "./FinanceAnalysis";
+import NewOpportunityDrawer from "./NewOpportunityDrawer";
 import OpportunityActivity from "./OpportunityActivity";
+import OpportunityDetailNotices from "./OpportunityDetailNotices";
 import OpportunityHeader from "./OpportunityHeader";
-import OpportunityReport from "./OpportunityReport";
+import OpportunityPhaseHistory from "./OpportunityPhaseHistory";
+import OpportunityReportFlow from "./OpportunityReportFlow";
 import OpportunitySummary from "./OpportunitySummary";
-import PhaseHistoryTable from "./PhaseHistoryTable";
+import PhaseNoteDialog from "./PhaseNoteDialog";
 import RejectOpportunityDialog from "./RejectOpportunityDialog";
 import UnsavedChangesDialog from "./UnsavedChangesDialog";
 
@@ -42,12 +43,16 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "resumo";
   const [pendingTab, setPendingTab] = useState<TabValue | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  /** "Avançar fase" abre primeiro o Dialog da nota. */
+  const [advancing, setAdvancing] = useState(false);
 
   const draft = useFinanceDraft(detail);
   const move = useMoveOpportunityPhase();
   const convert = useConvertOpportunity();
   const saveFinance = useSaveFinance();
+  const closed = Boolean(detail.rejection || detail.operationId);
 
   const goToTab = (value: TabValue) => setParams({ tab: value }, { replace: true });
   const requestTab = (value: TabValue) => {
@@ -70,34 +75,22 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         backTo={backTo}
         busy={move.isPending || convert.isPending}
         onReport={() => setReportOpen(true)}
+        onEdit={() => setEditing(true)}
         onReject={() => setRejecting(true)}
-        onAdvance={() => move.mutate({ id: detail.id, phaseIndex: detail.phaseIndex + 1 })}
+        onAdvance={() => setAdvancing(true)}
         onConvert={handleConvert}
       />
       <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={() => setReportOpen(true)}>
         Gerar relatório para investidores
       </Button>
-      {detail.rejection && (
-        <div className="mb-3">
-          <Notice tone="warning">
-            Marcada como rejeitada/perdida em {formatIsoDate(detail.rejection.date)}. Motivo: {detail.rejection.reason}
-          </Notice>
-        </div>
-      )}
-      {(move.isError || convert.isError) && (
-        <div role="alert" className="mb-3">
-          <Notice tone="warning">
-            {move.isError ? "Não foi possível mudar a fase. A oportunidade voltou à fase anterior." : "Não foi possível converter em operação. Tente novamente."}
-          </Notice>
-        </div>
-      )}
+      <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} convertFailed={convert.isError} />
       <PhaseStepper steps={phaseNames} current={detail.phaseIndex} startAt={1} />
       <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={requestTab} />
 
       <div role="tabpanel">
         {tab === "resumo" && (
           <div className="grid items-start gap-3.5 min-[721px]:grid-cols-[1.3fr_.7fr]">
-            <OpportunitySummary detail={detail} />
+            <OpportunitySummary detail={detail} editable={!closed} />
             <OpportunityActivity activity={detail.activity} />
           </div>
         )}
@@ -114,7 +107,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
             onSave={handleSave}
           />
         )}
-        {tab === "historico-de-fases" && <PhaseHistoryTable history={detail.phaseHistory} />}
+        {tab === "historico-de-fases" && <OpportunityPhaseHistory detail={detail} editable={!closed} />}
         {tab === "documentos" && (
           <DocumentsPanel
             owner={{ kind: "opportunity", id: detail.id }}
@@ -124,6 +117,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         )}
       </div>
 
+      {editing && <NewOpportunityDrawer opportunity={detail} onClose={() => setEditing(false)} />}
       {rejecting && <RejectOpportunityDialog opportunityId={detail.id} onClose={() => setRejecting(false)} />}
       {pendingTab && (
         <UnsavedChangesDialog
@@ -135,7 +129,19 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
           }}
         />
       )}
-      {reportOpen && <OpportunityReport detail={detail} values={draft.current.values} extras={draft.current.extras} onClose={() => setReportOpen(false)} />}
+      {advancing && detail.phaseIndex < phaseNames.length - 1 && (
+        <PhaseNoteDialog
+          title="Avançar fase"
+          description={`${phaseNames[detail.phaseIndex]} → ${phaseNames[detail.phaseIndex + 1]}`}
+          confirmLabel="Avançar fase"
+          onClose={() => setAdvancing(false)}
+          onConfirm={(note) => {
+            move.mutate({ id: detail.id, phaseIndex: detail.phaseIndex + 1, note });
+            setAdvancing(false);
+          }}
+        />
+      )}
+      {reportOpen && <OpportunityReportFlow detail={detail} values={draft.current.values} extras={draft.current.extras} onClose={() => setReportOpen(false)} />}
     </>
   );
 }

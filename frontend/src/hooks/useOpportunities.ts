@@ -10,9 +10,13 @@ import {
   moveOpportunityPhase,
   rejectOpportunity,
   saveOpportunityFinance,
+  updateOpportunity,
+  updateOpportunityNotes,
+  updatePhaseNote,
   type ExtraCost,
   type FinanceValues,
   type NewOpportunity,
+  type OpportunityChanges,
   type OpportunityCard,
   type OpportunityDetail,
 } from "../api/opportunitiesApi";
@@ -57,6 +61,23 @@ export function useCreateOpportunity() {
   });
 }
 
+export function useUpdateOpportunity(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: OpportunityChanges) => updateOpportunity(id, changes),
+    onSuccess: (detail) => storeDetail(client, detail),
+  });
+}
+
+/** Edita as observações da oportunidade (Resumo). */
+export function useUpdateOpportunityNotes(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (notes: string) => updateOpportunityNotes(id, notes),
+    onSuccess: (detail) => storeDetail(client, detail),
+  });
+}
+
 /** Muda de fase de imediato; se o servidor falhar, repõe a fase anterior só deste registo. */
 export function useMoveOpportunityPhase() {
   const client = useQueryClient();
@@ -67,7 +88,7 @@ export function useMoveOpportunityPhase() {
   };
 
   return useMutation({
-    mutationFn: ({ id, phaseIndex }: { id: number; phaseIndex: number }) => moveOpportunityPhase(id, phaseIndex),
+    mutationFn: ({ id, phaseIndex, note }: { id: number; phaseIndex: number; note?: string }) => moveOpportunityPhase(id, phaseIndex, note),
     onMutate: async ({ id, phaseIndex }) => {
       await Promise.all([client.cancelQueries({ queryKey: listKey }), client.cancelQueries({ queryKey: detailKey(id) })]);
       const previous =
@@ -81,6 +102,15 @@ export function useMoveOpportunityPhase() {
     },
     onSettled: (_data, _error, { id }) =>
       Promise.all([client.invalidateQueries({ queryKey: listKey }), client.invalidateQueries({ queryKey: detailKey(id) })]),
+  });
+}
+
+/** Acrescenta ou edita a nota de uma linha do histórico de fases. */
+export function useUpdatePhaseNote(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ index, note }: { index: number; note: string }) => updatePhaseNote(id, index, note),
+    onSuccess: (detail) => storeDetail(client, detail),
   });
 }
 

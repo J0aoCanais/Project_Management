@@ -1,11 +1,17 @@
 import { contactErrors } from "../lib/contactRules";
 import { apiFetch } from "./client";
+import { findZoneId, listZones, type Zone } from "./zonesApi";
 
 // Contactos: endpoints do Flask em /api/contacts (ver docs/api/contacts.md).
 
 /** Papel que transforma um contacto em investidor. O backend esconde estes contactos da lista. */
 export const INVESTOR_ROLE = "Investidor";
-/** Tipo de um contacto sem papel conhecido. Não corresponde a nenhum papel no backend. */
+/**
+ * Papel dos consultores: um consultor é um contacto com este tipo (a tarefa 10 associa um consultor a cada lead).
+ * Aparece sempre na lista de tipos; se ainda não existir no backend, é criado ao gravar o primeiro consultor.
+ */
+export const CONSULTANT_ROLE = "Consultor";
+/** Tipo mostrado de um contacto sem papel (contactos antigos). Não se pode escolher: o tipo é obrigatório. */
 export const OTHER_TYPE = "Outro";
 
 // Alinhado com `Contact` em app/models.py. Campos opcionais vazios vêm como "".
@@ -17,6 +23,9 @@ export interface Contact {
   email: string;
   phone: string;
   company: string;
+  /** Id da zona (tabela editável em /api/zones), ou null sem zona. */
+  zoneId: number | null;
+  /** Nome da zona, só para mostrar. */
   zone: string;
   nif: string;
   address: string;
@@ -27,7 +36,10 @@ export interface Contact {
   consentChannel: string;
 }
 
-export type ContactInput = Omit<Contact, "id">;
+export type ContactInput = Omit<Contact, "id" | "zone">;
+
+/** Linha da importação: a zona e o tipo vêm como texto e são convertidos nos ids do backend. */
+export type ContactImportRow = Omit<ContactInput, "zoneId"> & { zoneName: string };
 
 const isInvestorRole = (role: string) => role.toLowerCase() === INVESTOR_ROLE.toLowerCase();
 
@@ -55,7 +67,7 @@ interface ApiContact {
   phone_number: string | null;
   address: string | null;
   company_name: string | null;
-  zone: string | null;
+  zone: Zone | null;
   notes: string | null;
   nif: string | null;
   consent_given: boolean | null;
@@ -65,8 +77,27 @@ interface ApiContact {
 
 interface Paginated<T> {
   data: T[];
-  pagination: { has_next: boolean };
+  pagination: { page: number; per_page: number; total: number; pages: number; has_next: boolean };
 }
+
+/** Filtros que o GET /api/contacts/search aceita. */
+export interface ContactSearch {
+  /** Nome, email, telemóvel ou NIF. O backend só pesquisa a partir de 2 letras. */
+  q?: string;
+  /** Nome do papel (tipo). É convertido no id do papel. */
+  type?: string;
+  page: number;
+  perPage: number;
+}
+
+export interface ContactPage {
+  contacts: Contact[];
+  total: number;
+  pages: number;
+}
+
+/** Tamanho mínimo da pesquisa no backend (ContactSearchSchema). */
+export const MIN_SEARCH_LENGTH = 2;
 
 function fromApi(contact: ApiContact): Contact {
   return {
@@ -76,7 +107,8 @@ function fromApi(contact: ApiContact): Contact {
     email: contact.email ?? "",
     phone: contact.phone_number ?? "",
     company: contact.company_name ?? "",
-    zone: contact.zone ?? "",
+    zoneId: contact.zone?.id ?? null,
+    zone: contact.zone?.name ?? "",
     nif: contact.nif ?? "",
     address: contact.address ?? "",
     notes: contact.notes ?? "",
@@ -104,7 +136,7 @@ async function roleIds(names: string[]): Promise<number[]> {
 async function toApi(input: Partial<ContactInput>): Promise<Record<string, unknown>> {
   const body: Record<string, unknown> = {};
   const map: [keyof ContactInput, string][] = [
-    ["name", "name"], ["email", "email"], ["phone", "phone_number"], ["company", "company_name"], ["zone", "zone"],
+    ["name", "name"], ["email", "email"], ["phone", "phone_number"], ["company", "company_name"], ["zoneId", "zone_id"],
     ["nif", "nif"], ["address", "address"], ["notes", "notes"], ["consentGiven", "consent_given"], ["consentChannel", "consent_channel"],
   ];
   for (const [key, apiKey] of map) if (input[key] !== undefined) body[apiKey] = input[key];
@@ -114,7 +146,6 @@ async function toApi(input: Partial<ContactInput>): Promise<Record<string, unkno
 }
 
 async function listFromApi(): Promise<Contact[]> {
-  // TODO: quando a lista crescer, passar a pesquisa e os filtros para o servidor em vez de ler todas as páginas.
   const contacts: Contact[] = [];
   for (let page = 1; ; page++) {
     const result = await apiFetch<Paginated<ApiContact>>(`/contacts/?page=${page}&per_page=100`);
@@ -125,15 +156,55 @@ async function listFromApi(): Promise<Contact[]> {
 
 // ---- Pedidos ----
 
-/** Tipos que se podem escolher: os papéis do backend (sem Investidor) e "Outro" (sem papel). */
-export async function listContactTypes(): Promise<string[]> {
-  const roles = await apiFetch<ApiRole[]>("/contacts/roles");
-  return [...roles.map((role) => role.name).filter((name) => !isInvestorRole(name)), OTHER_TYPE];
+/** Junta o tipo Consultor aos nomes dos papéis, se o backend ainda não o tiver. */
+export function withConsultantRole(names: string[]): string[] {
+  const has = names.some((name) => name.toLowerCase() === CONSULTANT_ROLE.toLowerCase());
+  return has ? names : [...names, CONSULTANT_ROLE].sort((a, b) => a.localeCompare(b, "pt"));
 }
 
-/** Contactos ativos, sem investidores (o backend já os tira da lista). */
+/** Tipos que se podem escolher: os papéis do backend, sem Investidor, e sempre com Consultor. */
+export async function listContactTypes(): Promise<string[]> {
+  const roles = await apiFetch<ApiRole[]>("/contacts/roles");
+  return withConsultantRole(roles.map((role) => role.name).filter((name) => !isInvestorRole(name)));
+}
+
+/** Papéis que se podem usar no filtro por tipo (sem Investidor; "Outro" não existe no backend). */
+export async function listContactRoles(): Promise<ApiRole[]> {
+  const roles = await apiFetch<ApiRole[]>("/contacts/roles");
+  return roles.filter((role) => !isInvestorRole(role.name));
+}
+
+/** Todos os contactos ativos, sem investidores. Só para escolher um contacto ou ver repetidos ao importar. */
 export async function listContacts(): Promise<Contact[]> {
   return listFromApi();
+}
+
+/** Uma página de contactos, com a pesquisa, o filtro e a paginação feitos no backend. */
+export async function searchContacts({ q = "", type = "", page, perPage }: ContactSearch): Promise<ContactPage> {
+  const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  const text = q.trim();
+  if (text.length >= MIN_SEARCH_LENGTH) params.set("q", text);
+  if (type) {
+    const role = (await listContactRoles()).find((item) => item.name.toLowerCase() === type.toLowerCase());
+    // Um tipo que já não existe não tem contactos.
+    if (!role) return { contacts: [], total: 0, pages: 0 };
+    params.set("role_id", String(role.id));
+  }
+  const result = await apiFetch<Paginated<ApiContact>>(`/contacts/search?${params}`);
+  return { contacts: result.data.map(fromApi), total: result.pagination.total, pages: result.pagination.pages };
+}
+
+/**
+ * Consultores para o `Select` das leads (tarefa 10): GET /api/contacts/search?role_id=<id do papel Consultor>.
+ * O backend filtra pelo id do papel (não pelo nome), por isso o nome é convertido aqui. Lê as páginas todas.
+ */
+export async function listConsultants(): Promise<Contact[]> {
+  const consultants: Contact[] = [];
+  for (let page = 1; ; page++) {
+    const result = await searchContacts({ type: CONSULTANT_ROLE, page, perPage: 100 });
+    consultants.push(...result.contacts);
+    if (page >= result.pages) return consultants;
+  }
 }
 
 export async function getContact(id: number): Promise<Contact> {
@@ -154,16 +225,21 @@ export async function deleteContact(id: number): Promise<void> {
   await apiFetch<void>(`/contacts/${id}`, { method: "DELETE" });
 }
 
-/** Cria as linhas válidas; as inválidas e as repetidas (mesmo email ou nome) são ignoradas. */
-export async function importContacts(rows: ContactInput[]): Promise<{ created: number; skipped: number }> {
-  const existing = await listContacts();
+/**
+ * Cria as linhas válidas; são ignoradas as inválidas, as sem tipo, as com uma zona que não existe na tabela
+ * de zonas e as repetidas (mesmo email ou nome).
+ */
+export async function importContacts(rows: ContactImportRow[]): Promise<{ created: number; skipped: number }> {
+  const [existing, zones] = await Promise.all([listContacts(), listZones()]);
   const names = new Set(existing.map((contact) => contact.name.toLowerCase()));
   const emails = new Set(existing.map((contact) => contact.email.toLowerCase()).filter(Boolean));
   let created = 0;
-  for (const row of rows) {
+  for (const { zoneName, ...row } of rows) {
     const email = row.email.trim().toLowerCase();
-    if (Object.keys(contactErrors(row)).length || names.has(row.name.trim().toLowerCase()) || (email && emails.has(email))) continue;
-    await createContact(row);
+    const zoneId = findZoneId(zones, zoneName) ?? null;
+    if (Object.keys(contactErrors(row)).length || !row.roles.length || (zoneName.trim() && zoneId === null)) continue;
+    if (names.has(row.name.trim().toLowerCase()) || (email && emails.has(email))) continue;
+    await createContact({ ...row, zoneId });
     names.add(row.name.trim().toLowerCase());
     if (email) emails.add(email);
     created += 1;

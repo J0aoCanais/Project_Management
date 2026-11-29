@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { NewOpportunity, OpportunityDetail } from "../../api/opportunitiesApi";
-import { useCreateOpportunity, useOpportunityOptions } from "../../hooks/useOpportunities";
+import { useCreateOpportunity, useOpportunityOptions, useUpdateOpportunity } from "../../hooks/useOpportunities";
 import Button from "../ui/Button";
 import Drawer from "../ui/Drawer";
 import FormField from "../ui/FormField";
@@ -11,6 +11,7 @@ import Select from "../ui/Select";
 import { inputClasses } from "../ui/inputClasses";
 import { typologyOptions } from "../../temp";
 import { MONEY, TEXT_LIMITS, fitsRule, titleError } from "../../lib/opportunityRules";
+import OpportunityContactField from "./OpportunityContactField";
 
 interface Props {
   onClose: () => void;
@@ -20,18 +21,24 @@ interface Props {
   initial?: Partial<NewOpportunity>;
   /** Chamado depois de criar; por omissão fecha o drawer. */
   onCreated?: (detail: OpportunityDetail) => void;
+  /** Com uma oportunidade, o drawer edita-a em vez de criar. */
+  opportunity?: OpportunityDetail;
 }
 
 const FORM_ID = "nova-oportunidade";
 
-function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated }: Props) {
+function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated, opportunity }: Props) {
   const { data: options } = useOpportunityOptions();
   const create = useCreateOpportunity();
-  const [title, setTitle] = useState(initial.title?.slice(0, TEXT_LIMITS.title) ?? "");
-  const [typology, setTypology] = useState(initial.typology ?? "T2");
-  const [zone, setZone] = useState(fromLead?.zone ?? initial.zone ?? "");
-  const [askingPrice, setAskingPrice] = useState(initial.askingPrice ?? 0);
-  const [vvr, setVvr] = useState(initial.vvr ?? 0);
+  const update = useUpdateOpportunity(opportunity?.id ?? Number.NaN);
+  const mutation = opportunity ? update : create;
+  const start = opportunity ?? initial;
+  const [title, setTitle] = useState(start.title?.slice(0, TEXT_LIMITS.title) ?? "");
+  const [typology, setTypology] = useState(start.typology ?? "T2");
+  const [zone, setZone] = useState(opportunity?.zone ?? fromLead?.zone ?? initial.zone ?? "");
+  const [askingPrice, setAskingPrice] = useState(start.askingPrice ?? 0);
+  const [vvr, setVvr] = useState(start.vvr ?? 0);
+  const [contactId, setContactId] = useState(start.contactId !== undefined ? String(start.contactId) : "");
   const [leadId, setLeadId] = useState(fromLead ? String(fromLead.id) : initial.leadId ? String(initial.leadId) : "");
   const [showErrors, setShowErrors] = useState(false);
 
@@ -46,28 +53,41 @@ function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated }: Pr
     e.preventDefault();
     setShowErrors(true);
     if (Object.values(errors).some(Boolean)) return;
+    const contact = contactId ? Number(contactId) : undefined;
+    if (opportunity) {
+      update.mutate({ title: title.trim(), typology, zone, askingPrice, vvr, contactId: contact }, { onSuccess: onClose });
+      return;
+    }
     create.mutate(
-      { title: title.trim(), typology, zone, askingPrice, vvr, leadId: leadId ? Number(leadId) : undefined, propertyId: initial.propertyId },
+      { title: title.trim(), typology, zone, askingPrice, vvr, contactId: contact, leadId: leadId ? Number(leadId) : undefined, propertyId: initial.propertyId },
       { onSuccess: (detail) => (onCreated ? onCreated(detail) : onClose()) },
     );
   };
 
   return (
     <Drawer
-      title={fromLead ? "Converter lead em oportunidade" : "Nova oportunidade"}
-      subtitle={fromLead ? `A partir da lead ${fromLead.name} · entra na fase Novo` : initial.propertyId ? "A partir do imóvel · entra na fase Novo" : "Entra na fase Novo"}
+      title={opportunity ? "Editar oportunidade" : fromLead ? "Converter lead em oportunidade" : "Nova oportunidade"}
+      subtitle={
+        opportunity
+          ? opportunity.title
+          : fromLead
+            ? `A partir da lead ${fromLead.name} · entra na fase Novo`
+            : initial.propertyId
+              ? "A partir do imóvel · entra na fase Novo"
+              : "Entra na fase Novo"
+      }
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" type="submit" form={FORM_ID} disabled={create.isPending}>
-            {fromLead ? "Converter" : "Criar oportunidade"}
+          <Button variant="primary" type="submit" form={FORM_ID} disabled={mutation.isPending}>
+            {opportunity ? "Guardar alterações" : fromLead ? "Converter" : "Criar oportunidade"}
           </Button>
         </>
       }
     >
       <form id={FORM_ID} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
-        {create.isError && <Notice tone="warning">Não foi possível criar a oportunidade. Tente novamente.</Notice>}
+        {mutation.isError && <Notice tone="warning">{opportunity ? "Não foi possível guardar as alterações." : "Não foi possível criar a oportunidade."} Tente novamente.</Notice>}
         <FormField label="Imóvel / morada" error={showErrors ? errors.title : undefined}>
           {/* Textarea para a morada passar para a linha de baixo; continua a ser uma só linha de texto. */}
           <textarea
@@ -97,7 +117,8 @@ function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated }: Pr
         <FormField label="VVR" error={showErrors ? errors.vvr : undefined}>
           <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={vvr} onChange={setVvr} invalid={showErrors && !!errors.vvr} />
         </FormField>
-        {fromLead ? (
+        <OpportunityContactField value={contactId} onChange={setContactId} />
+        {opportunity ? null : fromLead ? (
           <FormField label="Lead de origem">
             <input className={inputClasses} value={fromLead.name} readOnly disabled />
           </FormField>
