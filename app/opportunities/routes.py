@@ -516,6 +516,10 @@ def change_opportunity_phase(opportunity_id: int):
     
     if opportunity.phase_id == phase.id:
         return _fail({"phase_id": ["Opportunity is already in this phase"]}, HTTPStatus.CONFLICT)
+    elif opportunity.phase_id > phase.id:
+        return _fail({"phase_id": ["Can't move opportunity phase backwards"]}, HTTPStatus.CONFLICT)
+    elif phase.id - opportunity.phase_id > 1:
+        return _fail({"phase_id": ["Can't move opportunity more than one phase at a time"]}, HTTPStatus.CONFLICT)
 
     previous_phase_id = opportunity.phase_id
     enter_phase(opportunity, phase, data["note"])

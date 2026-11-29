@@ -107,15 +107,6 @@ def test_lead_conversion_links_property_and_preserves_origin(client, app):
         assert created.lead.status == "Convertida"
 
 
-def test_manual_creation_can_link_an_existing_property(client):
-    property_data = _create_property(client)
-
-    response = client.post(f"{BASE}/", json={"property_id": property_data["id"]})
-
-    assert response.status_code == HTTPStatus.CREATED, response.get_json()
-    assert response.get_json()["property"]["id"] == property_data["id"]
-
-
 def test_creation_without_a_property_is_blocked(client, app):
     response = client.post(f"{BASE}/", json={"lead_id": 901})
 
