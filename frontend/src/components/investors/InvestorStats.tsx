@@ -15,10 +15,11 @@ function InvestorStats({ investors }: Props) {
   const committed = investors.reduce((total, investor) => total + investor.committedCapital, 0);
   const count = (status: string) => investors.filter((investor) => investor.profile.relationStatus === status).length;
   const active = count("Ativo");
+  const qualified = count("Qualificado");
   const cards = [
-    { label: "Capital disponível", value: formatMoney(available), meta: `${investors.length} investidores` },
+    { label: "Capital disponível", value: formatMoney(available), meta: `${investors.length} ${investors.length === 1 ? "investidor" : "investidores"}` },
     { label: "Capital comprometido", value: formatMoney(committed), meta: "Soma dos investimentos" },
-    { label: "Investidores ativos", value: String(active), meta: `de ${investors.length} · ${count("Qualificado")} qualificados · ${count("Por contactar")} por contactar` },
+    { label: "Investidores ativos", value: String(active), meta: `de ${investors.length} · ${qualified} ${qualified === 1 ? "qualificado" : "qualificados"} · ${count("Por contactar")} por contactar` },
   ];
 
   return (

@@ -1,16 +1,12 @@
 """
-Schemas for the Property resource.
-
-    OportunityLinkResponse     GET   link information
+    Base Schema for shared behaviour accross all schemaas.
 """
+
 
 from marshmallow import (
     Schema,
-    fields,
     pre_load
 )
-
-from .phases_schema import PhaseResponseSchema
 
 class BaseSchema(Schema):
     """Shared behaviour: trim strings, turn blank strings into None."""
@@ -31,10 +27,3 @@ class BaseSchema(Schema):
                     value = None
             cleaned[key] = value
         return cleaned
-
-class OportunityLinkResponse(BaseSchema):
-    """Work resumed information for property links"""
-    type = fields.Constant("opportunity")
-    id = fields.Integer()
-    code = fields.String()
-    phase = fields.Pluck(PhaseResponseSchema, "name", dump_only=True)

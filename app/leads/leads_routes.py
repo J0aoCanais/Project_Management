@@ -231,6 +231,10 @@ def update_lead(lead_id: int):
     if not lead:
         return jsonify({"error": "Lead not found"}), HTTPStatus.NOT_FOUND
 
+    #Dont allow changes to a converted lead
+    if lead.status == ALLOWED_LEAD_STATUSES[-2]:
+        return jsonify({"error": "This lead no longer allows updates"}), HTTPStatus.BAD_REQUEST
+
     data = request.get_json(silent=True)
     if not data:
         return (
@@ -273,6 +277,10 @@ def create_contact_log(lead_id: int):
     lead = db.session.get(Lead, lead_id)
     if lead is None:  # TODO: also reject soft-deleted leads if Lead gets deleted_at
         return jsonify({"errors": {"id": ["Lead not found"]}}), HTTPStatus.NOT_FOUND
+
+    #Dont allow changes to a converted lead
+    if lead.status == ALLOWED_LEAD_STATUSES[-2]:
+        return jsonify({"error": "This lead no longer allows updates"}), HTTPStatus.BAD_REQUEST
  
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):

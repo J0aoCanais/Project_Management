@@ -4,16 +4,15 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
 import { useConvertOpportunity, useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
-import { formatIsoDate } from "../../lib/format";
 import { OPPORTUNITY_PHASES } from "../../lib/phases";
 import DocumentsPanel from "../documents/DocumentsPanel";
 import Button from "../ui/Button";
-import Notice from "../ui/Notice";
 import PhaseStepper from "../ui/PhaseStepper";
 import Tabs from "../ui/Tabs";
 import FinanceAnalysis from "./FinanceAnalysis";
 import NewOpportunityDrawer from "./NewOpportunityDrawer";
 import OpportunityActivity from "./OpportunityActivity";
+import OpportunityDetailNotices from "./OpportunityDetailNotices";
 import OpportunityHeader from "./OpportunityHeader";
 import OpportunityPhaseHistory from "./OpportunityPhaseHistory";
 import OpportunityReportFlow from "./OpportunityReportFlow";
@@ -84,20 +83,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
       <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={() => setReportOpen(true)}>
         Gerar relatório para investidores
       </Button>
-      {detail.rejection && (
-        <div className="mb-3">
-          <Notice tone="warning">
-            Marcada como rejeitada/perdida em {formatIsoDate(detail.rejection.date)}. Motivo: {detail.rejection.reason}
-          </Notice>
-        </div>
-      )}
-      {(move.isError || convert.isError) && (
-        <div role="alert" className="mb-3">
-          <Notice tone="warning">
-            {move.isError ? "Não foi possível mudar a fase. A oportunidade voltou à fase anterior." : "Não foi possível converter em operação. Tente novamente."}
-          </Notice>
-        </div>
-      )}
+      <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} convertFailed={convert.isError} />
       <PhaseStepper steps={phaseNames} current={detail.phaseIndex} startAt={1} />
       <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={requestTab} />
 

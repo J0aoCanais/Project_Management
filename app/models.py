@@ -1,7 +1,7 @@
 """SQLAlchemy 2.0 models generated from the provided SQL schema (PostgreSQL)."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import List, Optional
 import builtins
 
@@ -355,6 +355,8 @@ class PhaseHistory(Base):
     )
 
     phase: Mapped["Phase"] = relationship(back_populates="phase_histories")
+
+    #TODO: Is this worth keeping? if not dont forget to delete all relations
     linked_phase: Mapped[Optional["Phase"]] = relationship(
         secondary=phase_history_phase,
         back_populates="linked_phase_histories",
@@ -518,8 +520,8 @@ class Property(Base):
     def contact_id(self):
         return self.lead.contact.id
 
-class AquisitionCost(Base):
-    __tablename__ = "aquisition_cost"
+class AcquisitionCost(Base):
+    __tablename__ = "acquisition_cost"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(512), nullable=False) 
@@ -537,7 +539,6 @@ class Opportunity(Base):
     purchase_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     work_cost: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     expected_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
-    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     term_months: Mapped[Optional[int]] = mapped_column(Integer)
     imt: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     stamp_tax: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
@@ -545,7 +546,13 @@ class Opportunity(Base):
     irc: Mapped[Optional[int]] = mapped_column(Integer)
     active_investor_percentage: Mapped[Optional[int]] = mapped_column(Integer)
     passive_investor_profile: Mapped[Optional[str]] = mapped_column(Text)
+    passive_investor_tax: Mapped[Optional[int]] = mapped_column(Integer)
+    commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+    commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
 
+    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     phase_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("phase.id"), nullable=False
@@ -557,7 +564,8 @@ class Opportunity(Base):
         BigInteger, ForeignKey("contact.id"), nullable=False
     )
 
-    other_costs: Mapped[List["AquisitionCost"]] = relationship(back_populates="opportunity")
+    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="opportunity")
+    other_costs: Mapped[List["AcquisitionCost"]] = relationship(back_populates="opportunity")
     contact: Mapped["Contact"] = relationship(back_populates="opportunities")
     phase: Mapped["Phase"] = relationship(back_populates="opportunities")
     property: Mapped["Property"] = relationship(back_populates="opportunity")
@@ -580,6 +588,27 @@ class Opportunity(Base):
     @builtins.property
     def code(self) -> str:
         return f"OPO-{self.id}"
+
+
+class ActivityLog(Base):
+    __tablename__ = "activity_log"
+    
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    type: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    opportunity_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("opportunity.id"), nullable=False
+    )
+
+    opportunity: Mapped["Opportunity"] = relationship(back_populates="activity_log")
+    
+    __table_args__ = (
+        Index("ix_opportunity_activity_opp_created", "opportunity_id", "created_at"),
+    )
 
 
 class Operation(Base):
