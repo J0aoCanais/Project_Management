@@ -32,6 +32,8 @@ export interface Investor extends InvestorContact {
   committedCapital: number;
 }
 
+export type InvestmentReturnType = "Juro fixo" | "Participação nos lucros";
+
 export interface Investment {
   id: number;
   operationCode: string;

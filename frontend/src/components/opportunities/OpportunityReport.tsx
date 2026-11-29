@@ -2,11 +2,11 @@ import { createPortal } from "react-dom";
 
 import type { ExtraCost, FinanceValues, OpportunityDetail } from "../../api/opportunitiesApi";
 import { calcFinance } from "../../lib/finance";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatMoney, formatPercent } from "../../lib/format";
 import Button from "../ui/Button";
 import { useEscape } from "../ui/useEscape";
-import ReportCostTable from "./ReportCostTable";
-import ReportKpis from "./ReportKpis";
+import ReportCostTable from "../reports/ReportCostTable";
+import ReportKpis from "../reports/ReportKpis";
 
 interface Props {
   detail: OpportunityDetail;
@@ -23,6 +23,25 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
   const result = calcFinance(values, extras);
   const { property } = detail;
   const area = property.areaM2 ? `${property.areaM2} m²` : "—";
+  const commissionPercent = values.commissionPercent;
+  const kpis = [
+    { label: "Investimento total", value: formatMoney(result.cost) },
+    { label: "Venda prevista", value: formatMoney(values.expectedSalePrice) },
+    { label: "Margem estimada", value: formatMoney(result.margin) },
+    { label: "ROI", value: result.cost > 0 ? formatPercent(result.roi) : "—" },
+    { label: "ROI anualizado", value: result.cost > 0 && values.termMonths > 0 ? formatPercent(result.annualRoi) : "—" },
+    { label: "Prazo", value: `${values.termMonths} ${values.termMonths === 1 ? "mês" : "meses"}` },
+  ];
+  const costRows = [
+    { label: "Preço de compra", value: values.purchasePrice },
+    { label: "IMT, selo e escritura", value: values.imt + values.stampDuty + values.deedCosts },
+    { label: "Obra", value: values.workCost },
+    {
+      label: `Comissão imobiliária (${formatPercent(commissionPercent, Number.isInteger(commissionPercent) ? 0 : 2)} + IVA)`,
+      value: result.commission,
+    },
+    ...extras.filter((extra) => extra.value).map((extra) => ({ label: extra.label || "Outro custo", value: extra.value })),
+  ];
   const facts = [
     { label: "Tipologia", value: detail.typology },
     { label: "Zona", value: detail.zone },
@@ -76,7 +95,7 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
         )}
 
         <div className="mt-[18px]">
-          <ReportKpis values={values} result={result} />
+          <ReportKpis items={kpis} />
         </div>
 
         <div className="mt-[22px] grid gap-1 min-[721px]:grid-cols-2 min-[721px]:gap-7 print:grid-cols-2 print:gap-7">
@@ -95,7 +114,7 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
           </section>
           <section>
             <h2 className={heading}>Estrutura de custos</h2>
-            <ReportCostTable values={values} extras={extras} result={result} />
+            <ReportCostTable rows={costRows} totalLabel="Investimento total" total={result.cost} />
           </section>
         </div>
 

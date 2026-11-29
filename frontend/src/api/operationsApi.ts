@@ -1,4 +1,5 @@
 import * as store from "./fixtures/operationsStore";
+import type { InvestmentReturnType } from "./investorsApi";
 
 export interface OperationCard {
   id: number;
@@ -7,7 +8,7 @@ export interface OperationCard {
   zone: string;
   typology: string;
   realPurchasePrice: number;
-  advertisedPrice: number;
+  expectedPrice: number;
   finalSalePrice?: number;
   expectedMargin: number;
   phaseIndex: number;
@@ -31,7 +32,7 @@ export interface OperationInvestment {
   investor: string;
   amount: number;
   sharePercent: number;
-  returnType: string;
+  returnType: InvestmentReturnType;
   rate: number;
 }
 
@@ -52,7 +53,7 @@ export interface NewOperation {
   opportunityId: number;
   buyerName: string;
   realPurchasePrice: number;
-  advertisedPrice: number;
+  expectedPrice: number;
 }
 
 export interface OperationOptions {

@@ -17,9 +17,9 @@ function OperationCard({ operation, phases, onMove }: Props) {
       badge={operation.typology}
       primaryLabel="Preço de compra"
       primaryValue={operation.realPurchasePrice}
-      secondaryLabel="Preço anunciado"
-      secondaryValue={operation.advertisedPrice}
-      marginLabel="Margem prevista"
+      secondaryLabel="Preço previsto"
+      secondaryValue={operation.expectedPrice}
+      marginLabel="Margem prevista (após IRC)"
       marginValue={operation.expectedMargin}
       phaseIndex={operation.phaseIndex}
       daysInPhase={operation.daysInPhase}
