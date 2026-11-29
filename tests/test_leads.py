@@ -1,5 +1,6 @@
 from http import HTTPStatus
 import pytest
+from sqlalchemy import func
 from app.extensions import db
 from app.models import Contact, LeadSource, Lead, Role, Property, Zone
 from datetime import datetime, timedelta, timezone
@@ -50,15 +51,6 @@ def sample_contact(app, sample_role):
 
 
 @pytest.fixture
-def sample_referrer(app):
-    """Seed a referrer contact."""
-    with app.app_context():
-        referrer = Contact(name="Ana Consultora", email="ana@example.com")
-        db.session.add(referrer)
-        db.session.commit()
-        yield referrer.id
-
-@pytest.fixture
 def sample_zone(app):
     """Seed a zone."""
     with app.app_context():
@@ -94,7 +86,6 @@ def test_create_lead_with_existing_contact_success(
     assert lead is not None
     assert lead.status == "Nova"
     assert lead.contact_id == sample_contact
-    assert lead.contact_id1 is None
 
 
 def test_create_lead_requires_origin(client, sample_contact):
@@ -136,24 +127,165 @@ def test_create_lead_with_new_contact_and_roles_success(
     assert any(role.id == sample_role for role in lead.contact.roles)
 
 
-def test_create_lead_with_optional_referrer_success(
-    client, active_lead_source, sample_contact, sample_referrer
+def test_create_lead_with_property_links_it_to_lead(
+    client, active_lead_source, sample_contact, sample_zone
 ):
-    payload = {
-        "lead_source_id": active_lead_source,
-        "contact_id": sample_contact,
-        "referrer_contact_id": sample_referrer,
-        "message": "Referenciado por parceiro",
-    }
-
-    response = client.post("/api/leads/add", json=payload)
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "contact_id": sample_contact,
+            "new_property": {
+                "property_type": "Apartamento",
+                "sale_motive": "Mudança de cidade",
+                "zone_id": sample_zone,
+                "contact_owns": True,
+                "typology": "T2",
+                "address": "Rua da Alta, 10",
+                "district": "Coimbra",
+            },
+        },
+    )
 
     assert response.status_code == HTTPStatus.CREATED
     data = response.get_json()
-
     lead = db.session.get(Lead, data["id"])
-    assert lead.contact_id == sample_contact
-    assert lead.contact_id1 == sample_referrer
+    assert lead is not None and lead.property is not None
+    assert lead.property.property_type == "Apartamento"
+    assert lead.property.sale_motive == "Mudança de cidade"
+    assert data["property"]["id"] == lead.property.id
+    assert data["property"]["property_type"] == "Apartamento"
+    assert data["property"]["sale_motive"] == "Mudança de cidade"
+    assert data["property"]["zone"]["id"] == sample_zone
+    assert data["property"]["address"] == "Rua da Alta, 10"
+    assert data["property"]["admin_location"] == "Coimbra"
+    assert data["lead_source"]["name"] == "Idealista"
+
+
+def test_create_lead_rolls_back_contact_when_property_is_invalid(
+    client, active_lead_source, sample_role
+):
+    contact_count = db.session.scalar(db.select(func.count(Contact.id)))
+    lead_count = db.session.scalar(db.select(func.count(Lead.id)))
+
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "new_contact": {
+                "name": "Maria Santos",
+                "role_ids": [sample_role],
+            },
+            "new_property": {
+                "property_type": "Apartamento",
+                "sale_motive": "Mudança de cidade",
+                "zone_id": 999999,
+                "contact_owns": True,
+            },
+        },
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert db.session.scalar(db.select(func.count(Contact.id))) == contact_count
+    assert db.session.scalar(db.select(func.count(Lead.id))) == lead_count
+    assert db.session.scalar(db.select(func.count(Property.id))) == 0
+
+
+def test_create_lead_rolls_back_contact_and_lead_when_property_creation_fails(
+    client, active_lead_source, sample_role, sample_zone, monkeypatch
+):
+    contact_count = db.session.scalar(db.select(func.count(Contact.id)))
+    lead_count = db.session.scalar(db.select(func.count(Lead.id)))
+
+    def fail_property_creation(*args, **kwargs):
+        raise RuntimeError("Property persistence failed")
+
+    monkeypatch.setattr("app.leads.leads_routes.Property", fail_property_creation)
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "new_contact": {"name": "Maria Santos", "role_ids": [sample_role]},
+            "new_property": {
+                "property_type": "Apartamento",
+                "sale_motive": "Herança",
+                "zone_id": sample_zone,
+                "contact_owns": True,
+            },
+        },
+    )
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert db.session.scalar(db.select(func.count(Contact.id))) == contact_count
+    assert db.session.scalar(db.select(func.count(Lead.id))) == lead_count
+    assert db.session.scalar(db.select(func.count(Property.id))) == 0
+
+
+def test_create_lead_rejects_referrer_field(client, active_lead_source, sample_contact):
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "contact_id": sample_contact,
+            "referrer": "Contacto referido",
+        },
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_create_lead_rejects_non_consultant(client, active_lead_source, sample_contact):
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "contact_id": sample_contact,
+            "consultant_id": sample_contact,
+        },
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert "consultant_id" in response.get_json()["errors"]
+
+
+def test_create_lead_accepts_consultant_role(client, active_lead_source, sample_contact):
+    consultant_role = Role(name="Consultor")
+    consultant = Contact(name="Ana Consultora", roles=[consultant_role])
+    db.session.add(consultant)
+    db.session.commit()
+
+    response = client.post(
+        "/api/leads/add",
+        json={
+            "lead_source_id": active_lead_source,
+            "contact_id": sample_contact,
+            "consultant_id": consultant.id,
+        },
+    )
+
+    assert response.status_code == HTTPStatus.CREATED
+    data = response.get_json()
+    assert data["consultant"] == {"id": consultant.id, "name": "Ana Consultora"}
+
+
+def test_update_lead_consultant(client, active_lead_source, sample_contact):
+    consultant_role = Role(name="Consultor")
+    consultant = Contact(name="Ana Consultora", roles=[consultant_role])
+    lead = Lead(
+        status="Nova",
+        created_at=datetime.now(timezone.utc),
+        lead_source_id=active_lead_source,
+        contact_id=sample_contact,
+    )
+    db.session.add_all([consultant, lead])
+    db.session.commit()
+
+    response = client.patch(
+        f"/api/leads/{lead.id}", json={"consultant_id": consultant.id}
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.get_json()["consultant"] == {"id": consultant.id, "name": "Ana Consultora"}
 
 
 # =====================================================================
@@ -199,28 +331,6 @@ def test_create_lead_non_existent_contact(client, active_lead_source):
     response = client.post("/api/leads/add", json=payload)
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "contact_id" in response.get_json()["errors"]
-
-
-def test_create_lead_self_referral_rejected(client, active_lead_source, sample_contact):
-    payload = {
-        "lead_source_id": active_lead_source,
-        "contact_id": sample_contact,
-        "referrer_contact_id": sample_contact,
-    }
-    response = client.post("/api/leads/add", json=payload)
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert "referrer_contact_id" in response.get_json()["errors"]
-
-
-def test_create_lead_non_existent_referrer(client, active_lead_source, sample_contact):
-    payload = {
-        "lead_source_id": active_lead_source,
-        "contact_id": sample_contact,
-        "referrer_contact_id": 999999,
-    }
-    response = client.post("/api/leads/add", json=payload)
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert "referrer_contact_id" in response.get_json()["errors"]
 
 
 def test_list_lead_sources_returns_only_active_sources(
@@ -673,14 +783,24 @@ def test_list_leads_hides_discarded_by_default_and_can_include_them(
     db.session.commit()
 
     default_response = client.get("/api/leads")
-    all_response = client.get("/api/leads?show_discarted=true")
+    false_response = client.get("/api/leads?showdiscard=false")
+    all_response = client.get("/api/leads?showdiscard=true")
+    payload_response = client.get("/api/leads", json={"showdiscard": True})
 
     assert default_response.status_code == HTTPStatus.OK
     assert [lead["message"] for lead in default_response.get_json()["data"]] == [
         "Active lead"
     ]
+    assert [lead["message"] for lead in false_response.get_json()["data"]] == [
+        "Active lead"
+    ]
     assert all_response.status_code == HTTPStatus.OK
     assert {lead["message"] for lead in all_response.get_json()["data"]} == {
+        "Active lead",
+        "Discarded lead",
+    }
+    assert payload_response.status_code == HTTPStatus.OK
+    assert {lead["message"] for lead in payload_response.get_json()["data"]} == {
         "Active lead",
         "Discarded lead",
     }

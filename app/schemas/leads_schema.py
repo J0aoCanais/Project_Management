@@ -9,7 +9,7 @@ from marshmallow import (
 )
 from .contacts_schema import BaseSchema, ContactCreateSchema, ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
-from .properties_schema import PropertyResponseSchema
+from .properties_schema import PropertyCreateSchema, PropertyResponseSchema
 from datetime import time, timezone, datetime, timedelta
 from app.models import Lead
 
@@ -22,7 +22,19 @@ ALLOWED_LEAD_STATUSES = [
 ]
 
 CONTACT_FIELDS = ("name", "id", "phone_number", "zone")
-PROPERTY_FIELDS = ("id", "code", "property_type", "zone", "sale_motive", "contact_owns")
+PROPERTY_FIELDS = (
+    "id",
+    "property_type",
+    "typology",
+    "zone",
+    "sale_motive",
+    "address",
+    "admin_location",
+    "area_m2",
+    "asking_price",
+    "vvr",
+)
+CONSULTANT_FIELDS = ("id", "name")
 
 #############################
 #  Schemas for contact logs
@@ -83,6 +95,15 @@ class LeadSourceUpdateSchema(BaseSchema):
             raise ValidationError("At least one field must be provided", "body")
 
 
+class LeadPropertyCreateSchema(PropertyCreateSchema):
+    lead_id = fields.Integer(dump_only=True)
+    admin_location = fields.String(
+        data_key="district",
+        allow_none=True,
+        validate=validate.Length(max=512),
+    )
+
+
 #############################
 #  Schemas for leads
 ############################
@@ -90,14 +111,11 @@ class LeadSourceUpdateSchema(BaseSchema):
 class LeadCreateSchema(BaseSchema):
     lead_source_id = fields.Integer(required=True)
     message = fields.String(allow_none=True)
-    campaign_name = fields.String(allow_none=True, validate=validate.Length(max=512))
-    ad_name = fields.String(allow_none=True, validate=validate.Length(max=512))
-    form_name = fields.String(allow_none=True, validate=validate.Length(max=512))
 
     contact_id = fields.Integer(allow_none=True)
     new_contact = fields.Nested(ContactCreateSchema, allow_none=True)
-
-    referrer_contact_id = fields.Integer(allow_none=True)
+    consultant_id = fields.Integer(allow_none=True)
+    new_property = fields.Nested(LeadPropertyCreateSchema, allow_none=True)
 
     @validates_schema
     def validate_contact_selection(self, data, **kwargs):
@@ -117,11 +135,6 @@ class LeadCreateSchema(BaseSchema):
                 }
             )
 
-        referrer_id = data.get("referrer_contact_id")
-        if contact_id and referrer_id and contact_id == referrer_id:
-            raise ValidationError(
-                {"referrer_contact_id": ["A contact cannot refer themselves."]}
-            )
 
 
 class LeadResponseSchema(BaseSchema):
@@ -130,8 +143,10 @@ class LeadResponseSchema(BaseSchema):
     message = fields.String(allow_none=True)
     created_at = fields.DateTime()
     lead_source_id = fields.Integer()
+    lead_source = fields.Nested(LeadSourceResponseSchema)
     contact = fields.Nested(ContactResponseSchema(only=CONTACT_FIELDS))
-    referrer = fields.Nested(ContactResponseSchema(only=CONTACT_FIELDS), allow_none=True)
+    consultant = fields.Nested(ContactResponseSchema(only=CONSULTANT_FIELDS), allow_none=True)
+    discard_reason = fields.String(allow_none=True)
     contact_logs = fields.List(fields.Nested(ContactLogResponseSchema))
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_FIELDS))
 
@@ -140,11 +155,8 @@ class LeadUpdateSchema(BaseSchema):
     status = fields.Str(validate=validate.OneOf(ALLOWED_LEAD_STATUSES))
     message = fields.Str(allow_none=True)
     discard_reason = fields.Str(allow_none=True)
-    campaign_name = fields.Str(allow_none=True, validate=validate.Length(max=512))
-    ad_name = fields.Str(allow_none=True, validate=validate.Length(max=512))
-    form_name = fields.Str(allow_none=True, validate=validate.Length(max=512))
     lead_source_id = fields.Int()
-    contact_id1 = fields.Int(allow_none=True)
+    consultant_id = fields.Int(allow_none=True)
 
     @validates_schema
     def validate_discard_reason(self, data, **kwargs):
@@ -168,7 +180,8 @@ class LeadFilterSchema(BaseSchema):
     search = fields.String(validate=validate.Length(max=512))
     lead_source_id = fields.Integer(validate=validate.Range(min=1))
     zone_id = fields.Integer()
-    show_discarted = fields.Boolean()
+    consultant_id = fields.Integer(validate=validate.Range(min=1))
+    showdiscard = fields.Boolean(load_default=False)
 
     @pre_load
     def clean_query_params(self, data, **kwargs):
