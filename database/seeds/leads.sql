@@ -5,8 +5,7 @@ INSERT INTO lead (
     discard_reason,
     created_at,
     lead_source_id,
-    contact_id,
-    contact_id1
+    contact_id
 )
 VALUES
 (
@@ -16,7 +15,6 @@ VALUES
     NULL,
     NOW(),
     800,
-    700,
     700
 ),
 (
@@ -26,6 +24,5 @@ VALUES
     NULL,
     NOW(),
     801,
-    701,
     701
 );
