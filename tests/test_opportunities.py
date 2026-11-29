@@ -176,7 +176,7 @@ def test_phase_can_move_to_another_defined_pipeline_stage(
     with app.app_context():
         target = (
             db.session.query(Phase)
-            .filter(Phase.position == 3)
+            .filter(Phase.position == 2)
             .one()
         )
         target_id = target.id
@@ -194,6 +194,25 @@ def test_phase_can_move_to_another_defined_pipeline_stage(
     assert history[0]["previous_phase"] == initial_name
     assert history[0]["phase"] == target_name
     assert history[0]["note"] == "Move recorded"
+
+
+def test_delete_opportunity_soft_deletes_row_and_removes_it_from_list(
+    app, client, opportunity
+):
+    opportunity_id = opportunity["id"]
+
+    response = client.delete(f"{BASE}/{opportunity_id}")
+
+    assert response.status_code == HTTPStatus.NO_CONTENT
+    assert response.data == b""
+    with app.app_context():
+        deleted = db.session.get(Opportunity, opportunity_id)
+        assert deleted is not None
+        assert deleted.deleted_at is not None
+
+    listing = client.get(f"{BASE}/")
+    assert listing.status_code == HTTPStatus.OK
+    assert opportunity_id not in {row["id"] for row in listing.get_json()["data"]}
 
 
 def test_next_phase_records_previous_new_date_note_and_last_activity(
