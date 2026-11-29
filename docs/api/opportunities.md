@@ -176,12 +176,12 @@ Header `Content-Type: application/json`, plus `X-CSRFToken`.
 }
 ```
 
-`phase_id` is required and must be a positive integer identifying a valid opportunity phase. `note` is optional, 1 to 2000 characters when provided. A successful change records the transition and updates the opportunity's last-activity timestamp.
+`phase_id` is required and must identify a phase in the opportunity pipeline (phases with positions 1 through 8). Phases can only advance one at a time: the requested phase must be the next phase by ID. Moving to the current phase, moving backwards, or skipping a phase is rejected. `note` is optional, 1 to 2000 characters when provided. A successful change records the transition and updates the opportunity's last-activity timestamp.
 
 **200**: updated opportunity summary.
-**400**: invalid request or phase.
+**400**: invalid request or phase, including a phase outside positions 1 through 8.
 **404**: opportunity not found.
-**409**: opportunity is already in the requested phase.
+**409**: opportunity is already in the requested phase, moving backwards, or skipping a phase.
 
 ### Get phase history
 
@@ -288,6 +288,10 @@ Header `X-CSRFToken`. No body. This is a soft delete; the opportunity is retaine
 
 ---
 
-## Not yet available
+## Notes
 
-Manual opportunity creation and marking an opportunity as rejected or lost are still being decided. The current API supports creating an opportunity by converting a lead that already has a property.
+Opportunities are created by converting an existing lead that already has an associated property; there is no separate manual-creation endpoint, manual creation is done via the lead endpoint. Marking an opportunity as rejected or lost is done by deleting it.
+
+## Yet to implement
+
+`GET /api/opportunities/<id>/documents` is present but not implemented at this time (documents haven't been implemented yet).
