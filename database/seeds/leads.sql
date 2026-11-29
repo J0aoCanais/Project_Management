@@ -10,7 +10,7 @@ INSERT INTO lead (
 VALUES
 (
     900,
-    'NEW',
+    'Nova',
     'Interested in purchasing a property in Lisbon.',
     NULL,
     NOW(),
@@ -19,7 +19,7 @@ VALUES
 ),
 (
     901,
-    'CONTACTED',
+    'Contactada',
     'Interested in a property investment opportunity.',
     NULL,
     NOW(),

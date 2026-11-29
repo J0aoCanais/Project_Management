@@ -68,6 +68,13 @@ function fakeHash(file: File): string {
   return `sha256-simulado-${hash.toString(16).padStart(8, "0")}`;
 }
 
+/** URL local (blob:) dos ficheiros carregados nesta sessão. Os documentos de exemplo não têm ficheiro. */
+const previewUrls = new Map<number, string>();
+
+export function previewUrl(id: number): string | undefined {
+  return previewUrls.get(id);
+}
+
 export async function addDocuments({ owner, type, expiryDate, photoStage, files }: UploadDocumentsInput) {
   await respond(null);
   // O servidor valida sempre, mesmo que o formulário já o tenha feito.
@@ -89,6 +96,8 @@ export async function addDocuments({ owner, type, expiryDate, photoStage, files 
     owner: { kind: owner.kind, id: owner.id },
   }));
   documentsFixture.push(...created);
+  // Sem armazenamento real: o ficheiro fica disponível para pré-visualizar só nesta sessão do browser.
+  created.forEach((document, index) => previewUrls.set(document.id, URL.createObjectURL(files[index])));
   const text = files.length === 1 ? "Documento carregado" : `${files.length} documentos carregados`;
   if (owner.kind === "opportunity") recordActivity(owner.id, text);
   if (owner.kind === "operation") recordOperationActivity(owner.id, text);
@@ -98,6 +107,9 @@ export async function addDocuments({ owner, type, expiryDate, photoStage, files 
 export async function removeDocument(id: number) {
   await respond(null);
   const index = documentsFixture.findIndex((document) => document.id === id);
+  const url = previewUrls.get(id);
+  if (url) URL.revokeObjectURL(url);
+  previewUrls.delete(id);
   if (index === -1) throw new ApiError(404, "Documento não encontrado");
   const [removed] = documentsFixture.splice(index, 1);
   if (removed.owner.kind === "opportunity") recordActivity(removed.owner.id, `Documento eliminado: ${removed.name}`);

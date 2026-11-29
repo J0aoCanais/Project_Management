@@ -63,6 +63,18 @@ SIGNED_MONEY = validate.Range(min=-MAX_MONEY, max=MAX_MONEY)
 POSITIVE_AREA = validate.Range(min=Decimal(0), max=MAX_AREA_M2, min_inclusive=False)
 SHORT_TEXT = validate.Length(min=1, max=MAX_SHORT_TEXT)
 
+# Pipeline stage of a property (computed, read-only).
+STAGES = ("lead", "opportunity", "operation")
+
+
+def property_stage(obj):
+    """lead -> opportunity -> operation: the furthest record that exists for the property."""
+    if getattr(obj, "operation", None) is not None:
+        return "operation"
+    if getattr(obj, "opportunity", None) is not None:
+        return "opportunity"
+    return "lead"
+
 def _money(**kwargs):
     return fields.Decimal(places=2, as_string=True, allow_nan=False, **kwargs)
 
@@ -124,6 +136,11 @@ class PropertyCreateSchema(BaseSchema):
     usage_license = fields.String(allow_none=True, validate=validate.Length(max=MAX_SHORT_TEXT))
     energy_certificate = fields.String(allow_none=True, validate=validate.Length(max=MAX_SHORT_TEXT))
 
+    # Respostas do formulário do site do cliente.
+    district = fields.String(allow_none=True, validate=validate.Length(max=MAX_SHORT_TEXT))
+    listed_with_agency = fields.Boolean(allow_none=True)
+    advertised_online = fields.Boolean(allow_none=True)
+
     @validates_schema
     def _proposals_are_ordered(self, data, **kwargs):
         check_proposal_order(data.get("first_proposal"), data.get("max_proposal"))
@@ -156,6 +173,9 @@ class PropertySearchSchema(BaseSchema):
     zone_id = fields.Integer(load_default=None)
     typology = fields.String(load_default=None, validate=SHORT_TEXT)
     property_type = fields.String(load_default=None, validate=SHORT_TEXT)
+    sale_motive = fields.String(load_default=None, validate=SHORT_TEXT)
+    # Where the property is in the pipeline: still a lead, an opportunity or an operation.
+    stage = fields.String(load_default=None, validate=validate.OneOf(STAGES))
 
     page = fields.Integer(load_default=1, validate=validate.Range(min=1))
     per_page = fields.Integer(load_default=20, validate=validate.Range(min=1, max=100))
@@ -195,9 +215,33 @@ class PropertyResponseSchema(Schema):
     predial_description = fields.String(allow_none=True)
     usage_license = fields.String(allow_none=True)
     energy_certificate = fields.String(allow_none=True)
+    district = fields.String(allow_none=True)
+    listed_with_agency = fields.Boolean(allow_none=True)
+    advertised_online = fields.Boolean(allow_none=True)
+
+    # Computed: pipeline stage and the name of the current phase (opportunity/operation).
+    stage = fields.Method("get_stage")
+    stage_phase = fields.Method("get_stage_phase")
+    lead_status = fields.Method("get_lead_status")
+    contact_name = fields.Method("get_contact_name")
 
     def get_code(self, obj):
         return f"IMO-{obj.id}"
+
+    def get_stage(self, obj):
+        return property_stage(obj)
+
+    def get_stage_phase(self, obj):
+        record = obj.operation if obj.operation is not None else obj.opportunity
+        phase = getattr(record, "phase", None) if record is not None else None
+        return phase.name if phase is not None else None
+
+    def get_lead_status(self, obj):
+        return obj.lead.status if obj.lead is not None else None
+
+    def get_contact_name(self, obj):
+        contact = obj.lead.contact if obj.lead is not None else None
+        return contact.name if contact is not None else None
 
 class PropertyListSchema(PropertyResponseSchema):
     """Compact row for tables: leaves out notes and long descriptions."""

@@ -1,9 +1,14 @@
 import type { PropertyInput } from "../api/propertiesApi";
-import { districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions, zoneOptions } from "../temp";
+import { contactOwnsOptions, districtOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions } from "../temp";
 import { isValidIsoDate } from "./format";
 import { MONEY, fitsRule, titleError, type NumberRule } from "./opportunityRules";
 
-// Limites dos campos dos imóveis. Usados pelo formulário e pelo servidor simulado.
+// Limites dos campos dos imóveis, iguais aos de app/schemas/properties_schema.py (o backend volta a validar).
+
+/** Opções partilhadas pelo formulário do imóvel e pela nova lead (as mesmas do formulário do site do cliente). */
+export const PROPERTY_TYPE_OPTIONS = propertyTypeOptions;
+export const DISTRICT_OPTIONS = districtOptions;
+export const SALE_REASON_OPTIONS = saleMotiveOptions;
 
 export const AREA: NumberRule = { min: 0, max: 99_999, decimals: 2 };
 export const MIN_AREA = 1;
@@ -48,17 +53,25 @@ export function priceError(value: number, label: string): string | undefined {
 
 export type PropertyErrors = Partial<Record<keyof PropertyInput, string>>;
 
-/** Erros do formulário de imóvel, por campo. Vazio quando se pode guardar. */
-export function propertyErrors(input: PropertyInput): PropertyErrors {
+/** Erros do formulário de imóvel, por campo. Vazio quando se pode guardar.
+ * Obrigatórios (os que o backend exige e que se sabem logo na lead): tipo, motivo de venda, zona e proprietário.
+ * Os outros são opcionais, mas validados quando preenchidos. */
+export function propertyErrors(input: PropertyInput, zoneIds: number[]): PropertyErrors {
+  const optionalChoice = (value: string, options: string[], message: string) => (value && !options.includes(value) ? message : undefined);
   const errors: PropertyErrors = {
-    address: titleError(input.address),
-    typology: typologyOptions.includes(input.typology) ? undefined : "Escolha a tipologia.",
-    zone: zoneOptions.includes(input.zone) ? undefined : "Escolha a zona.",
-    propertyType: leadPropertyTypeOptions.includes(input.propertyType) ? undefined : "Escolha o tipo de imóvel.",
-    areaM2: areaError(input.areaM2),
+    address: input.address.trim() ? titleError(input.address) : undefined,
+    propertyType: propertyTypeOptions.includes(input.propertyType) ? undefined : "Escolha o tipo de imóvel.",
+    saleMotive: saleMotiveOptions.includes(input.saleMotive) ? undefined : "Indique o motivo de venda.",
+    zoneId: zoneIds.includes(Number(input.zoneId)) ? undefined : "Escolha a zona.",
+    contactOwns: contactOwnsOptions.includes(input.contactOwns) ? undefined : "Indique se o contacto é o proprietário.",
+    typology: optionalChoice(input.typology, typologyOptions, "Escolha a tipologia."),
+    district: optionalChoice(input.district, districtOptions, "Escolha o distrito."),
+    listedWithAgency: optionalChoice(input.listedWithAgency, contactOwnsOptions, "Escolha Sim ou Não."),
+    advertisedOnline: optionalChoice(input.advertisedOnline, contactOwnsOptions, "Escolha Sim ou Não."),
+    areaM2: input.areaM2 ? areaError(input.areaM2) : undefined,
     constructionYear: yearError(input.constructionYear),
-    askingPrice: priceError(input.askingPrice, "o preço pedido"),
-    vvr: priceError(input.vvr, "o VVR"),
+    askingPrice: input.askingPrice ? priceError(input.askingPrice, "o preço pedido") : undefined,
+    vvr: input.vvr ? priceError(input.vvr, "o VVR") : undefined,
     visitDate: input.visitDate && !isValidIsoDate(input.visitDate) ? "Data de visita inválida." : undefined,
     sourceUrl: urlError(input.sourceUrl ?? ""),
     notes: (input.notes ?? "").length > PROPERTY_TEXT_LIMITS.notes ? `Máximo de ${PROPERTY_TEXT_LIMITS.notes} caracteres.` : undefined,

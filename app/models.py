@@ -499,6 +499,10 @@ class Property(Base):
     predial_description: Mapped[Optional[str]] = mapped_column(Text)
     usage_license: Mapped[Optional[str]] = mapped_column(String(512))
     energy_certificate: Mapped[Optional[str]] = mapped_column(String(512)) 
+    # Respostas do formulário do site do cliente (todas opcionais).
+    district: Mapped[Optional[str]] = mapped_column(String(512))
+    listed_with_agency: Mapped[Optional[bool]] = mapped_column(Boolean)
+    advertised_online: Mapped[Optional[bool]] = mapped_column(Boolean)
 
     deleted_at: Mapped[Optional[DateTime]] = mapped_column(DateTime)
 

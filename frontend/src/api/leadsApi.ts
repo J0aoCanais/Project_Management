@@ -112,7 +112,7 @@ interface ApiProperty {
   zone: ApiZone;
   sale_motive: string;
   address: string | null;
-  admin_location: string | null;
+  district: string | null;
   area_m2: string | null;
   asking_price: string | null;
   vvr: string | null;
@@ -165,7 +165,7 @@ function fromApi(lead: ApiLead): Lead {
           zone: lead.property.zone.name,
           saleMotive: lead.property.sale_motive,
           address: lead.property.address ?? undefined,
-          district: lead.property.admin_location ?? undefined,
+          district: lead.property.district ?? undefined,
           areaM2: lead.property.area_m2 === null ? undefined : Number(lead.property.area_m2),
           askingPrice: lead.property.asking_price === null ? undefined : Number(lead.property.asking_price),
           vvr: lead.property.vvr === null ? undefined : Number(lead.property.vvr),

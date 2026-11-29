@@ -171,6 +171,18 @@ def search_properties():
         property_type = params.get("property_type")
         if property_type is not None:
             stmt = stmt.where(func.lower(Property.property_type) == property_type.lower())
+
+        sale_motive = params.get("sale_motive")
+        if sale_motive is not None:
+            stmt = stmt.where(func.lower(Property.sale_motive) == sale_motive.lower())
+
+        stage = params.get("stage")
+        if stage == "operation":
+            stmt = stmt.where(Property.operation.has())
+        elif stage == "opportunity":
+            stmt = stmt.where(Property.opportunity.has(), ~Property.operation.has())
+        elif stage == "lead":
+            stmt = stmt.where(~Property.opportunity.has(), ~Property.operation.has())
         
         stmt = stmt.order_by(Property.id.asc())
 

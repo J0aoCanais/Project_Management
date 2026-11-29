@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { Lead, LeadStatus, NewLeadInput, NewLeadProperty } from "../api/leadsApi";
 import type { CompactPropertyValues } from "../api/propertiesApi";
@@ -85,7 +85,9 @@ function rowToInput(
 function LeadsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  // "Novo imóvel" (página Imóveis) abre aqui a nova lead: cada imóvel nasce com uma lead.
+  const location = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(() => Boolean((location.state as { newLead?: boolean } | null)?.newLead));
   const [importOpen, setImportOpen] = useState(false);
   const [createdLead, setCreatedLead] = useState<Lead>();
   const [importSummary, setImportSummary] = useState<string>();

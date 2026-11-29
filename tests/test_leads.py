@@ -158,7 +158,8 @@ def test_create_lead_with_property_links_it_to_lead(
     assert data["property"]["sale_motive"] == "Mudança de cidade"
     assert data["property"]["zone"]["id"] == sample_zone
     assert data["property"]["address"] == "Rua da Alta, 10"
-    assert data["property"]["admin_location"] == "Coimbra"
+    assert data["property"]["district"] == "Coimbra"
+    assert lead.property.district == "Coimbra"
     assert data["lead_source"]["name"] == "Idealista"
 
 

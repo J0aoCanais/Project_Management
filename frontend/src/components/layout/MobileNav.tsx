@@ -8,7 +8,7 @@ import { MOBILE_NAV_COUNT, navItems } from "./navigation";
 const shortLabels: Record<string, string> = { Oportunidades: "Oportun." };
 
 const itemClass = (active: boolean) =>
-  `flex w-1/6 flex-col items-center justify-center gap-1 text-[8px] ${active ? "text-brand" : "text-[#71807f]"}`;
+  `flex w-1/6 flex-col items-center justify-center gap-1 text-[8px] ${active ? "text-brand" : "text-nav-muted"}`;
 
 /** Barra de navegação inferior, só em telemóvel (≤720px). */
 function MobileNav() {

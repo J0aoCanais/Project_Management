@@ -15,14 +15,24 @@ function PropertyActions({ property }: Props) {
   return (
     <>
       <Button onClick={() => setOpen("edit")}>Editar</Button>
-      <Button variant="primary" icon="target" onClick={() => setOpen("opportunity")}>
-        Criar oportunidade
-      </Button>
+      {property.stage === "lead" && (
+        <Button variant="primary" icon="target" onClick={() => setOpen("opportunity")}>
+          Criar oportunidade
+        </Button>
+      )}
       {open === "edit" && <NewPropertyDrawer property={property} onClose={close} />}
       {open === "opportunity" && (
         <NewOpportunityDrawer
           onClose={close}
-          initial={{ title: property.address, typology: property.typology, zone: property.zone, askingPrice: property.askingPrice, vvr: property.vvr, propertyId: property.id }}
+          initial={{
+            title: property.address || undefined,
+            typology: property.typology || undefined,
+            zone: property.zone || undefined,
+            askingPrice: property.askingPrice ?? undefined,
+            vvr: property.vvr ?? undefined,
+            leadId: property.leadId,
+            propertyId: property.id,
+          }}
         />
       )}
     </>

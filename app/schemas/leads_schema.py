@@ -29,7 +29,7 @@ PROPERTY_FIELDS = (
     "zone",
     "sale_motive",
     "address",
-    "admin_location",
+    "district",
     "area_m2",
     "asking_price",
     "vvr",
@@ -96,12 +96,8 @@ class LeadSourceUpdateSchema(BaseSchema):
 
 
 class LeadPropertyCreateSchema(PropertyCreateSchema):
+    """O imóvel criado com a lead: o lead_id vem da lead. O distrito tem coluna própria (district)."""
     lead_id = fields.Integer(dump_only=True)
-    admin_location = fields.String(
-        data_key="district",
-        allow_none=True,
-        validate=validate.Length(max=512),
-    )
 
 
 #############################

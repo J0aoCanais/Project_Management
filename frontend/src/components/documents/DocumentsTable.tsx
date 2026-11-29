@@ -1,10 +1,13 @@
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { DocumentRecord } from "../../api/documentsApi";
 import { OWNER_KIND_LABELS, expiryStatus } from "../../lib/documentRules";
 import { formatFileSize, formatIsoDate, todayIso } from "../../lib/format";
 import { entityPath } from "../../lib/links";
+import Icon from "../ui/Icon";
 import Table, { type TableColumn } from "../ui/Table";
+import DocumentPreviewDialog from "./DocumentPreviewDialog";
 
 interface Props {
   documents: DocumentRecord[];
@@ -27,6 +30,13 @@ function Validity({ document }: { document: DocumentRecord }) {
 }
 
 function DocumentsTable({ documents, showOwner = false, onDelete }: Props) {
+  const [previewing, setPreviewing] = useState<DocumentRecord | null>(null);
+  // O foco volta ao botão que abriu a pré-visualização.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const closePreview = () => {
+    setPreviewing(null);
+    opener.current?.focus();
+  };
   const columns: TableColumn<DocumentRecord>[] = [
     { key: "name", header: "Nome", render: (document) => <span className="block max-w-[280px] truncate" title={document.name}>{document.name}</span> },
     { key: "type", header: "Tipo", render: (document) => (document.photoStage ? `${document.type} (${document.photoStage})` : document.type) },
@@ -52,13 +62,33 @@ function DocumentsTable({ documents, showOwner = false, onDelete }: Props) {
       header: "Ações",
       align: "right",
       render: (document) => (
-        <button type="button" aria-label={`Eliminar ${document.name}`} onClick={() => onDelete(document)} className="text-xs font-semibold text-danger hover:underline">
-          Eliminar
-        </button>
+        <span className="inline-flex items-center gap-3">
+          <button
+            type="button"
+            aria-label={`Pré-visualizar ${document.name}`}
+            title="Pré-visualizar"
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setPreviewing(document);
+            }}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+          >
+            <Icon name="eye" size={14} />
+            Ver
+          </button>
+          <button type="button" aria-label={`Eliminar ${document.name}`} onClick={() => onDelete(document)} className="text-xs font-semibold text-danger hover:underline">
+            Eliminar
+          </button>
+        </span>
       ),
     },
   ];
-  return <Table columns={columns} rows={documents} getRowKey={(document) => document.id} />;
+  return (
+    <>
+      <Table columns={columns} rows={documents} getRowKey={(document) => document.id} />
+      {previewing && <DocumentPreviewDialog document={previewing} onClose={closePreview} />}
+    </>
+  );
 }
 
 export default DocumentsTable;

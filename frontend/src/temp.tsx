@@ -9,7 +9,6 @@ import { OPERATION_PHASES, OPPORTUNITY_PHASES } from "./lib/phases";
 import type { DashboardSummary } from "./api/dashboardApi";
 import type { DocumentOwner, DocumentOwnerKind, DocumentRecord } from "./api/documentsApi";
 import type { MovementInput } from "./api/financeApi";
-import type { PropertyDetail } from "./api/propertiesApi";
 import type { InvestorRecord } from "./api/investorsApi";
 import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api/opportunitiesApi";
 import type { OperationDetail } from "./api/operationsApi";
@@ -161,6 +160,9 @@ export const movementCategoriesFixture: MovementCategory[] = [
   { id: 7, name: "Investimento", direction: "Entrada" },
   { id: 8, name: "Impostos", direction: "Saída" },
   { id: 9, name: "Financiamento bancário", direction: "Entrada" },
+  // Impostos calculados pela estrutura do investidor (lib/taxRules.ts).
+  { id: 10, name: "IRC", direction: "Saída" },
+  { id: 11, name: "IRS (retenção)", direction: "Saída" },
 ];
 
 // ---- Oportunidades ----
@@ -504,8 +506,27 @@ export const saleMotiveOptions = [
 export const districtOptions = ["Lisboa", "Setúbal", "Outro"];
 export const contactOwnsOptions = ["Sim", "Não"];
 
-// TODO: trocar pelo endpoint quando existir. A margem estimada e as ligações são calculadas pelo servidor simulado.
-export const propertiesFixture: Omit<PropertyDetail, "estimatedProfit" | "related">[] = [
+/** Imóvel dos módulos que ainda são simulados (oportunidades, documentos). A página Imóveis já usa o backend. */
+export interface FixtureProperty {
+  id: number;
+  code: string;
+  address: string;
+  zone: string;
+  typology: string;
+  propertyType: string;
+  areaM2: number;
+  askingPrice: number;
+  vvr: number;
+  visitDate?: string;
+  constructionYear?: number;
+  condition?: string;
+  energyCertificate?: string;
+  sourceUrl?: string;
+  notes?: string;
+}
+
+// TODO: remover quando as oportunidades e os documentos usarem o backend; só servem de id e rótulo.
+export const propertiesFixture: FixtureProperty[] = [
   { id: 1042, code: "IM-1042", address: "Rua da Sofia, 82, 2.º Dto., Coimbra", zone: "Baixa", typology: "T2", propertyType: "Apartamento", areaM2: 86, askingPrice: 128000, vvr: 215000, visitDate: dayFromToday(2), constructionYear: 1978, condition: "A renovar", energyCertificate: "C", sourceUrl: "https://www.exemplo.pt/anuncios/im-1042", notes: "Boa luz natural. Necessita renovação integral de cozinha, casas de banho e rede elétrica." },
   { id: 1029, code: "IM-1029", address: "Rua da Alta, 14, Coimbra", zone: "Alta", typology: "T2", propertyType: "Apartamento", areaM2: 91, askingPrice: 285000, vvr: 410000, constructionYear: 1962, condition: "A renovar" },
   { id: 1038, code: "IM-1038", address: "Rua do Brasil, 120, Celas", zone: "Celas", typology: "T3", propertyType: "Apartamento", areaM2: 124, askingPrice: 220000, vvr: 345000, visitDate: dayFromToday(-5), constructionYear: 1985, condition: "Habitável" },

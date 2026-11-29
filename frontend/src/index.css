@@ -5,14 +5,20 @@
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand: #0f6b6e;
-  --color-brand-dark: #0a4f52;
-  --color-brand-soft: #e5f2f1;
+  /* Paleta do cliente: azul #1F1E45 (base/marca) e bronze #8A5830 (destaque).
+     Contraste AA: branco sobre o azul ≈ 16:1; branco sobre o bronze ≈ 5,9:1.
+     O bronze não se usa como texto sobre fundo escuro (usa-se o tom claro, results-accent). */
+  --color-brand: #1f1e45;
+  --color-brand-dark: #141331;
+  --color-brand-soft: #e9e9f2;
+  --color-accent: #8a5830;
+  --color-accent-dark: #6f4626;
+  --color-accent-soft: #f3ebe4;
 
-  --color-ink: #172323;
-  --color-muted: #687777;
-  --color-line: #dfe7e5;
-  --color-surface: #f3f4f4;
+  --color-ink: #1b1a2e;
+  --color-muted: #66657c;
+  --color-line: #e2e2ea;
+  --color-surface: #f4f4f7;
 
   --color-success: #16805d;
   --color-success-soft: #e8f5ef;
@@ -24,22 +30,29 @@
   --color-info: #2f5d9a;
   --color-info-soft: #e9f0f9;
 
-  --color-sidebar: #0d2f31;
-  --color-sidebar-hover: #174446;
-  --color-sidebar-text: #aac0bf;
-  --color-sidebar-muted: #91aaa9;
-  --color-sidebar-accent: #57b5af;
-  --color-sidebar-line: #285052;
-  --color-sidebar-badge: #285556;
-  --color-avatar: #d5ecea;
-  --color-backdrop: rgb(17 28 28 / 0.35);
+  --color-sidebar: #1f1e45;
+  --color-sidebar-hover: #2c2b5a;
+  --color-sidebar-text: #c6c5dc;
+  --color-sidebar-muted: #a09fbd;
+  /* Indicador do item ativo e realces nos gráficos: bronze. */
+  --color-sidebar-accent: #b07a4c;
+  --color-sidebar-line: #36356a;
+  --color-sidebar-badge: #3b3a72;
+  --color-sidebar-subtle: #b9b8d2;
+  --color-avatar: #ece2d7;
+  --color-backdrop: rgb(20 19 45 / 0.4);
+  --color-shadow: rgb(0 0 0 / 0.18);
+  /* Tons neutros que estavam escritos à mão nos componentes. */
+  --color-placeholder: #8a899e;
+  --color-nav-muted: #75748a;
+  --color-track: #ececf2;
 
   /* Cartão escuro de resultados (.results-card) */
-  --color-results: #113f41;
-  --color-results-raised: #174b4d;
-  --color-results-line: #386a6b;
-  --color-results-muted: #a9c2c0;
-  --color-results-accent: #89d2b6;
+  --color-results: #1f1e45;
+  --color-results-raised: #2a2956;
+  --color-results-line: #45447a;
+  --color-results-muted: #b8b7d3;
+  --color-results-accent: #e3bf98;
 
   --radius-control: 3px;
   --radius-panel: 4px;

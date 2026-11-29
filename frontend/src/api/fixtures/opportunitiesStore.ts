@@ -72,7 +72,7 @@ export async function addOpportunity(input: NewOpportunity) {
   const property = selectedPropertyId === undefined || propertyFromLead
     ? undefined
     : propertiesFixture.find((item) => item.id === selectedPropertyId);
-  if (selectedPropertyId !== undefined && !property && !propertyFromLead) throw new ApiError(422, "Imóvel inválido");
+  // Um imóvel do backend que não está nos dados de teste fica só com o id (a página Imóveis já usa o backend).
   const id = Math.max(0, ...opportunitiesFixture.map((item) => item.id)) + 1;
   const lead = sourceLead && { id: sourceLead.id, name: sourceLead.contactName };
   const contact = input.contactId === undefined ? undefined : { id: input.contactId, name: await contactName(input.contactId) };
@@ -97,7 +97,9 @@ export async function addOpportunity(input: NewOpportunity) {
       ? { id: property.id, code: property.code, areaM2: property.areaM2, visitDate: property.visitDate, notes: property.notes, constructionYear: property.constructionYear, condition: property.condition, energyCertificate: property.energyCertificate }
       : propertyFromLead && leadProperty
         ? { id: leadProperty.id, code: `IMO-${leadProperty.id}`, areaM2: leadProperty.areaM2 ?? 0 }
-        : { code: `IM-${1100 + id}`, areaM2: 0 },
+        : selectedPropertyId !== undefined
+          ? { id: selectedPropertyId, code: `IMO-${selectedPropertyId}`, areaM2: 0 }
+          : { code: `IM-${1100 + id}`, areaM2: 0 },
     finance,
     extraCosts: [],
     phaseHistory: [],

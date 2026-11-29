@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import type { CompactPropertyValues, PropertyInput } from "../../api/propertiesApi";
 import { AREA, PROPERTY_TEXT_LIMITS, compactPropertyErrors, propertyErrors } from "../../lib/propertyRules";
 import { MONEY, TEXT_LIMITS } from "../../lib/opportunityRules";
-import { contactOwnsOptions, districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions, zoneOptions } from "../../temp";
+import { useZones } from "../../hooks/useZones";
+import { contactOwnsOptions, districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions } from "../../temp";
 import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
 import NumberInput from "../ui/NumberInput";
@@ -31,13 +32,27 @@ interface CompactProps {
 
 type Props = FullProps | CompactProps;
 
-const empty: PropertyInput = { address: "", typology: "T2", zone: "", propertyType: "Apartamento", areaM2: 0, askingPrice: 0, vvr: 0 };
+const empty: PropertyInput = {
+  address: "",
+  typology: "",
+  zoneId: "",
+  propertyType: "",
+  saleMotive: "",
+  contactOwns: "",
+  district: "",
+  listedWithAgency: "",
+  advertisedOnline: "",
+  areaM2: 0,
+  askingPrice: 0,
+  vvr: 0,
+};
 
-/** Campos do imóvel, usados para criar e para editar. */
+/** Campos do imóvel: completo para editar, compacto dentro da nova lead. */
 function PropertyForm(props: Props) {
   const [values, setValues] = useState<PropertyInput>(() => (props.variant === "compact" ? empty : props.initial ?? empty));
   const [showErrors, setShowErrors] = useState(false);
-  const errors = propertyErrors(values);
+  const zones = useZones();
+  const errors = propertyErrors(values, (zones.data ?? []).map((zone) => zone.id));
   const set = <K extends keyof PropertyInput>(key: K, value: PropertyInput[K]) => setValues((previous) => ({ ...previous, [key]: value }));
   const shown = (key: keyof PropertyInput) => (showErrors ? errors[key] : undefined);
 
@@ -88,6 +103,17 @@ function PropertyForm(props: Props) {
     if (Object.keys(errors).length) return;
     onSubmit({ ...values, address: values.address.trim(), sourceUrl: values.sourceUrl?.trim() || undefined, notes: values.notes?.trim() || undefined });
   };
+  const zoneSelectOptions = (zones.data ?? []).map((zone) => ({ value: String(zone.id), label: zone.name }));
+  const money = (key: "askingPrice" | "vvr", label: string) => (
+    <FormField label={`${label} (opcional)`} error={shown(key)}>
+      <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={values[key]} onChange={(value) => set(key, value)} invalid={!!shown(key)} />
+    </FormField>
+  );
+  const choice = (key: "propertyType" | "saleMotive" | "contactOwns" | "district" | "listedWithAgency" | "advertisedOnline" | "typology", label: string, options: string[], placeholder = "Por indicar") => (
+    <FormField label={label} error={shown(key)}>
+      <Select value={values[key]} onChange={(value) => set(key, value)} options={options} placeholder={placeholder} invalid={!!shown(key)} />
+    </FormField>
+  );
 
   return (
     <form id={formId} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5 min-[721px]:grid-cols-2">
@@ -96,7 +122,7 @@ function PropertyForm(props: Props) {
           <Notice tone="warning">{serverError}</Notice>
         </div>
       )}
-      <FormField label="Morada" error={shown("address")} className="min-[721px]:col-span-2">
+      <FormField label="Morada (opcional)" error={shown("address")} className="min-[721px]:col-span-2">
         {/* Textarea para a morada passar para a linha de baixo; continua a ser uma só linha de texto. */}
         <textarea
           rows={2}
@@ -113,16 +139,17 @@ function PropertyForm(props: Props) {
           }}
         />
       </FormField>
-      <FormField label="Tipologia" error={shown("typology")}>
-        <Select value={values.typology} onChange={(value) => set("typology", value)} options={typologyOptions} />
+      {choice("propertyType", "Tipo de imóvel", propertyTypeOptions, "Selecionar tipo…")}
+      {choice("saleMotive", "Motivo de venda", saleMotiveOptions, "Selecionar motivo…")}
+      <FormField label="Zona" error={shown("zoneId")}>
+        <Select value={values.zoneId} onChange={(value) => set("zoneId", value)} options={zoneSelectOptions} placeholder={zones.isPending ? "A carregar zonas…" : "Selecionar zona…"} invalid={!!shown("zoneId")} />
       </FormField>
-      <FormField label="Zona" error={shown("zone")}>
-        <Select value={values.zone} onChange={(value) => set("zone", value)} options={zoneOptions} placeholder="Selecionar zona…" invalid={!!shown("zone")} />
-      </FormField>
-      <FormField label="Tipo de imóvel" error={shown("propertyType")}>
-        <Select value={values.propertyType} onChange={(value) => set("propertyType", value)} options={propertyTypeOptions} />
-      </FormField>
-      <FormField label="Área" error={shown("areaM2")}>
+      {choice("contactOwns", "O contacto é proprietário?", contactOwnsOptions, "Selecionar…")}
+      {choice("typology", "Tipologia (opcional)", typologyOptions)}
+      {choice("district", "Distrito (opcional)", districtOptions)}
+      {choice("listedWithAgency", "Listado com imobiliária? (opcional)", contactOwnsOptions)}
+      {choice("advertisedOnline", "Anunciado online? (opcional)", contactOwnsOptions)}
+      <FormField label="Área (opcional)" error={shown("areaM2")}>
         <NumberInput min={AREA.min} max={AREA.max} decimals={AREA.decimals} suffix="m²" value={values.areaM2} onChange={(value) => set("areaM2", value)} invalid={!!shown("areaM2")} />
       </FormField>
       <FormField label="Ano de construção (opcional)" error={shown("constructionYear")}>
@@ -139,14 +166,10 @@ function PropertyForm(props: Props) {
           }}
         />
       </FormField>
+      {money("askingPrice", "Preço pedido")}
+      {money("vvr", "VVR")}
       <FormField label="Data de visita (opcional)" error={shown("visitDate")}>
         <input type="date" className={inputClasses} value={values.visitDate ?? ""} onChange={(e) => set("visitDate", e.target.value || undefined)} />
-      </FormField>
-      <FormField label="Preço pedido" error={shown("askingPrice")}>
-        <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={values.askingPrice} onChange={(value) => set("askingPrice", value)} invalid={!!shown("askingPrice")} />
-      </FormField>
-      <FormField label="VVR" error={shown("vvr")}>
-        <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={values.vvr} onChange={(value) => set("vvr", value)} invalid={!!shown("vvr")} />
       </FormField>
       <FormField label="URL do anúncio (opcional)" error={shown("sourceUrl")} className="min-[721px]:col-span-2">
         <input

@@ -27,9 +27,9 @@ INSERT INTO property (
 )
 VALUES
 (
-    'Relocation to another city',
+    'Emigração ou mudança',
     TRUE,
-    'Apartment',
+    'Apartamento',
     1,
     'https://example.com/property/1',
     'Rua da Sofia, Coimbra',
@@ -53,9 +53,9 @@ VALUES
     901
 ),
 (
-    'Financial difficulties',
+    'Dificuldades financeiras',
     FALSE,
-    'House',
+    'Moradia',
     1,
     'https://example.com/property/2',
     'Rua do Brasil, Coimbra',
