@@ -7,10 +7,12 @@ import {
   getWorkOptions,
   getWorks,
   getWorkStats,
+  importBudgetItems,
   markWorkCompleted,
   saveBudgetItem,
   updateWork,
-  type BudgetItem,
+  type BudgetImportMode,
+  type NewBudgetItem,
   type NewWorkInput,
   type UpdateWorkInput,
   type WorkFilterParams,
@@ -83,7 +85,7 @@ export function useMarkWorkCompleted() {
 export function useSaveBudgetItem(workId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (item: Omit<BudgetItem, "id"> & { id?: number }) => saveBudgetItem(workId, item),
+    mutationFn: (item: NewBudgetItem) => saveBudgetItem(workId, item),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });
@@ -95,6 +97,17 @@ export function useDeleteBudgetItem(workId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (itemId: number) => deleteBudgetItem(workId, itemId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["works"] });
+      void queryClient.invalidateQueries({ queryKey: ["work", workId] });
+    },
+  });
+}
+
+export function useImportBudgetItems(workId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ items, mode }: { items: NewBudgetItem[]; mode: BudgetImportMode }) => importBudgetItems(workId, items, mode),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });

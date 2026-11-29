@@ -1,23 +1,27 @@
 import { useState, type FormEvent } from "react";
 
-import type { BudgetItem } from "../../api/worksApi";
+import type { BudgetItem, NewBudgetItem } from "../../api/worksApi";
 import { useWorkOptions } from "../../hooks/useWorks";
 import {
   BUDGET_CATEGORIES,
   MONEY,
   budgetItemErrors,
   type BudgetItemValues,
+  type WorkPeriod,
 } from "../../lib/workRules";
 import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
 import NumberInput from "../ui/NumberInput";
 import Select from "../ui/Select";
+import BudgetItemDateFields, { type BudgetItemDates } from "./BudgetItemDateFields";
 
 interface Props {
   initialValues?: Partial<BudgetItem>;
-  onSubmit: (item: Omit<BudgetItem, "id"> & { id?: number }) => void;
+  onSubmit: (item: NewBudgetItem) => void;
   serverError?: string | null;
   formId?: string;
+  /** Período da obra: as datas do item têm de ficar dentro dele. */
+  period?: WorkPeriod;
 }
 
 function BudgetItemForm({
@@ -25,6 +29,7 @@ function BudgetItemForm({
   onSubmit,
   serverError,
   formId = "budget-item-form",
+  period,
 }: Props) {
   const { data: options } = useWorkOptions();
 
@@ -39,6 +44,12 @@ function BudgetItemForm({
   const [executedValue, setExecutedValue] = useState(initialValues?.executedValue ?? 0);
   const [invoicedValue, setInvoicedValue] = useState(initialValues?.invoicedValue ?? 0);
   const [paidValue, setPaidValue] = useState(initialValues?.paidValue ?? 0);
+  const [dates, setDates] = useState<BudgetItemDates>({
+    plannedStartDate: initialValues?.plannedStartDate ?? "",
+    plannedEndDate: initialValues?.plannedEndDate ?? "",
+    realStartDate: initialValues?.realStartDate ?? "",
+    realEndDate: initialValues?.realEndDate ?? "",
+  });
   const [showErrors, setShowErrors] = useState(false);
 
   const values: BudgetItemValues = {
@@ -49,9 +60,10 @@ function BudgetItemForm({
     executedValue,
     invoicedValue,
     paidValue,
+    ...dates,
   };
 
-  const errors = budgetItemErrors(values);
+  const errors = budgetItemErrors(values, period);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -71,6 +83,10 @@ function BudgetItemForm({
       executedValue: values.executedValue,
       invoicedValue: values.invoicedValue,
       paidValue: values.paidValue,
+      plannedStartDate: dates.plannedStartDate || undefined,
+      plannedEndDate: dates.plannedEndDate || undefined,
+      realStartDate: dates.realStartDate || undefined,
+      realEndDate: dates.realEndDate || undefined,
     });
   };
 
@@ -162,6 +178,14 @@ function BudgetItemForm({
           />
         </FormField>
       </div>
+
+      <BudgetItemDateFields
+        values={dates}
+        onChange={(key, value) => setDates((current) => ({ ...current, [key]: value }))}
+        errors={showErrors ? errors : {}}
+        min={period?.from}
+        max={period?.to}
+      />
     </form>
   );
 }

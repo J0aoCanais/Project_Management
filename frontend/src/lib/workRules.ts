@@ -1,6 +1,8 @@
 // Regras de validação e limites de obras e orçamentos.
 // Usados tanto nos formulários de cliente como no servidor simulado (422).
 
+import { daysBetween, formatIsoDate, formatPercent, isValidIsoDate } from "./format";
+
 export const WORK_TEXT_LIMITS = {
   name: 80,
   notes: 500,
@@ -121,6 +123,59 @@ export interface BudgetItemValues {
   executedValue: number;
   invoicedValue: number;
   paidValue: number;
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  realStartDate?: string;
+  realEndDate?: string;
+}
+
+/** Período da obra, de "aaaa-mm-dd" a "aaaa-mm-dd"; um dos lados pode faltar. */
+export interface WorkPeriod {
+  from?: string;
+  to?: string;
+}
+
+interface WorkDates {
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  realStartDate?: string;
+  realEndDate?: string;
+}
+
+/**
+ * Período em que os itens de orçamento podem ter datas: do início mais cedo (previsto ou real) ao fim mais tarde.
+ * Uma obra já começada e ainda sem fim real estende-se até hoje, porque pode estar atrasada.
+ * Ex.: previsto 01/03–30/06, real desde 10/03, hoje 15/07 → { from: "…-03-01", to: "…-07-15" }.
+ */
+export function workPeriod(work: WorkDates, today: string): WorkPeriod {
+  const starts = [work.plannedStartDate, work.realStartDate].filter((d): d is string => Boolean(d));
+  const ongoingEnd = work.realStartDate && !work.realEndDate ? today : undefined;
+  const ends = [work.plannedEndDate, work.realEndDate, ongoingEnd].filter((d): d is string => Boolean(d));
+  return {
+    from: starts.length ? starts.sort()[0] : undefined,
+    to: ends.length ? ends.sort()[ends.length - 1] : undefined,
+  };
+}
+
+const BUDGET_DATE_FIELDS = [
+  ["plannedStartDate", "plannedEndDate", "previsto"],
+  ["realStartDate", "realEndDate", "real"],
+] as const;
+
+function budgetDatesErrors(values: BudgetItemValues, period?: WorkPeriod): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const [startKey, endKey] of BUDGET_DATE_FIELDS) {
+    for (const key of [startKey, endKey]) {
+      const date = values[key];
+      if (!date) continue;
+      if (!isValidIsoDate(date)) errors[key] = "Data inválida.";
+      else if (period?.from && date < period.from) errors[key] = `A data não pode ser anterior ao início da obra (${formatIsoDate(period.from)}).`;
+      else if (period?.to && date > period.to) errors[key] = `A data não pode ser posterior ao fim da obra (${formatIsoDate(period.to)}).`;
+    }
+    const orderError = datesError(values[startKey], values[endKey]);
+    if (orderError && !errors[endKey]) errors[endKey] = orderError;
+  }
+  return errors;
 }
 
 /**
@@ -128,15 +183,18 @@ export interface BudgetItemValues {
  * Regras:
  * - pago <= faturado <= contratado
  * - executado <= contratado
+ * - datas opcionais: fim >= início e dentro do período da obra (`workPeriod`)
  */
-export function budgetItemErrors(values: BudgetItemValues): Record<string, string> {
-  const errors: Record<string, string> = {};
+export function budgetItemErrors(values: BudgetItemValues, period?: WorkPeriod): Record<string, string> {
+  const errors: Record<string, string> = budgetDatesErrors(values, period);
 
   const cat = values.categoryName.trim();
   if (!cat) {
     errors.categoryName = "Indique a categoria.";
   } else if (cat.length > WORK_TEXT_LIMITS.categoryName) {
     errors.categoryName = `Máximo de ${WORK_TEXT_LIMITS.categoryName} caracteres.`;
+  } else if (!BUDGET_CATEGORIES.includes(cat)) {
+    errors.categoryName = "Categoria inválida: use uma das categorias da lista.";
   }
 
   const contractor = values.contractorName.trim();
@@ -205,4 +263,78 @@ export function calcWorkDeviation(
     return { days, label: `${days} dias`, tone: "green" };
   }
   return { days: 0, label: "Sem desvio", tone: "neutral" };
+}
+
+
+export interface PlanningProgress {
+  /** Falso quando faltam as datas previstas. */
+  hasPlan: boolean;
+  /** Duração prevista em dias, contando o primeiro e o último. */
+  totalDays: number;
+  /** Dia do prazo em que estamos (0 antes de começar, no máximo `totalDays`). */
+  dayNumber: number;
+  /** Dias que faltam para começar (0 se já começou). */
+  daysToStart: number;
+  /** Percentagem do prazo já decorrida (0 a 100). */
+  elapsedPercent: number;
+  executedPercent: number;
+  /** Dias depois do fim previsto, se a obra não está concluída. */
+  overdueDays: number;
+  isLate: boolean;
+  /** Texto curto, como "Dia 45 de 120 · 38% do prazo · 30% executado". */
+  label: string;
+  /** O mesmo texto sem o "Atrasada X dias" inicial, para mostrar ao lado de um `Pill`. */
+  detail: string;
+}
+
+interface PlanningInput {
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  executedPercent: number;
+  state: WorkState;
+}
+
+/**
+ * Quanto do prazo previsto já passou, comparado com a execução.
+ * Exemplos (prazo de 01/03 a 29/06 = 121 dias, 30% executado):
+ * - hoje 14/04 → Dia 45 de 121 · 37,2% do prazo · 30% executado
+ * - hoje 10/07, obra em curso → isLate, overdueDays 11, label "Atrasada 11 dias · Prazo de 121 dias terminado · 30% executado"
+ * - hoje 10/07, obra concluída → não está atrasada
+ * - sem datas → hasPlan falso, label "Sem planeamento definido"
+ */
+export function planningProgress(work: PlanningInput, today: string): PlanningProgress {
+  const executedPercent = Math.max(0, Math.min(100, work.executedPercent));
+  const { plannedStartDate: start, plannedEndDate: end } = work;
+  if (!start || !end || end < start) {
+    const label = "Sem planeamento definido";
+    return { hasPlan: false, totalDays: 0, dayNumber: 0, daysToStart: 0, elapsedPercent: 0, executedPercent, overdueDays: 0, isLate: false, label, detail: label };
+  }
+
+  const totalDays = daysBetween(start, end) + 1;
+  const dayNumber = Math.max(0, Math.min(totalDays, daysBetween(start, today) + 1));
+  const daysToStart = Math.max(0, daysBetween(today, start));
+  const elapsedPercent = Math.round((dayNumber / totalDays) * 1000) / 10;
+  const overdueDays = work.state === "Concluída" ? 0 : Math.max(0, daysBetween(end, today));
+  const isLate = overdueDays > 0;
+
+  const executed = `${formatPercent(executedPercent, executedPercent % 1 ? 1 : 0)} executado`;
+  const detail = isLate
+    ? `Prazo de ${totalDays} dias terminado · ${executed}`
+    : daysToStart > 0
+      ? `Começa daqui a ${daysToStart} ${daysToStart === 1 ? "dia" : "dias"} · ${totalDays} dias previstos`
+      : `Dia ${dayNumber} de ${totalDays} · ${formatPercent(elapsedPercent, elapsedPercent % 1 ? 1 : 0)} do prazo · ${executed}`;
+  const label = isLate ? `Atrasada ${overdueDays} ${overdueDays === 1 ? "dia" : "dias"} · ${detail}` : detail;
+
+  return { hasPlan: true, totalDays, dayNumber, daysToStart, elapsedPercent, executedPercent, overdueDays, isLate, label, detail };
+}
+
+/**
+ * Estado de um item de orçamento a partir das datas, com os mesmos nomes do estado da obra:
+ * com fim real → Concluída; fim previsto já passou → Atrasada; com início real → Em curso; senão Planeada.
+ */
+export function budgetItemState(item: WorkDates, today: string): WorkState {
+  if (item.realEndDate) return "Concluída";
+  if (item.plannedEndDate && item.plannedEndDate < today) return "Atrasada";
+  if (item.realStartDate) return "Em curso";
+  return "Planeada";
 }

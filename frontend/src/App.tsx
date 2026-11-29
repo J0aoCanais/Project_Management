@@ -8,6 +8,7 @@ import LoginPage from "./pages/LoginPage";
 import OpportunitiesPage from "./pages/OpportunitiesPage";
 import OpportunityDetailPage from "./pages/OpportunityDetailPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import LeadsPage from "./pages/LeadsPage";
 import LeadDetailPage from "./pages/LeadDetailPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -45,6 +46,7 @@ function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
+      <Route path="politica-de-privacidade" element={<PrivacyPolicyPage />} />
       <Route element={<AuthGate />}>
         {/* TODO: substituir cada PlaceholderPage pela página real à medida que forem implementadas */}
         {navItems.map((item) =>
