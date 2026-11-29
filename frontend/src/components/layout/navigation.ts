@@ -12,10 +12,10 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { label: "Painel", path: "/", icon: "grid" },
   { label: "Leads", path: "/leads", icon: "users" },
+  { label: "Imóveis", path: "/imoveis", icon: "home" },
   { label: "Oportunidades", path: "/oportunidades", icon: "target" },
   { label: "Operações", path: "/operacoes", icon: "briefcase" },
   { label: "Obras", path: "/obras", icon: "hammer" },
-  { label: "Imóveis", path: "/imoveis", icon: "home" },
   { label: "Contactos", path: "/contactos", icon: "contact" },
   { label: "Investidores", path: "/investidores", icon: "wallet" },
   { label: "Finanças", path: "/financas", icon: "chart" },

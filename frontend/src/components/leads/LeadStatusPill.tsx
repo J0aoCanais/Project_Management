@@ -6,7 +6,14 @@ interface Props {
 }
 
 function LeadStatusPill({ status }: Props) {
-  return <Pill tone={status === "Descartada" ? "red" : "green"}>{status}</Pill>;
+  const tone = {
+    Nova: "neutral",
+    Contactada: "green",
+    Qualificada: "brand",
+    Convertida: "amber",
+    Descartada: "red",
+  } as const;
+  return <Pill tone={tone[status]}>{status}</Pill>;
 }
 
 export default LeadStatusPill;

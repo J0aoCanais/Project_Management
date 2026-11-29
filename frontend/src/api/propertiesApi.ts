@@ -49,6 +49,16 @@ export interface PropertyInput {
   notes?: string;
 }
 
+export interface CompactPropertyValues {
+  propertyType: string;
+  saleMotive: string;
+  zoneId: string;
+  contactOwns: string;
+  typology: string;
+  address: string;
+  district: string;
+}
+
 // TODO: trocar pelo endpoint quando existir. Cada função indica o pedido previsto.
 
 export async function getProperties(): Promise<PropertySummary[]> {

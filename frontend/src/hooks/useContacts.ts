@@ -28,8 +28,12 @@ export function useContact(id: number) {
 }
 
 /** Tipos de contacto (papéis em GET /api/contacts/roles). Enquanto carregam, só há "Outro". */
+export function useContactTypeOptions() {
+  return useQuery({ queryKey: ["contact-types"], queryFn: listContactTypes, staleTime: 5 * 60_000 });
+}
+
 export function useContactTypes(): string[] {
-  const query = useQuery({ queryKey: ["contact-types"], queryFn: listContactTypes, staleTime: 5 * 60_000 });
+  const query = useContactTypeOptions();
   return query.data ?? [OTHER_TYPE];
 }
 

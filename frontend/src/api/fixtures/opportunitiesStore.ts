@@ -4,7 +4,8 @@ import { LAST_OPPORTUNITY_PHASE, OPPORTUNITY_PHASES } from "../../lib/phases";
 import { createOperationFromOpportunity } from "./operationsStore";
 import { ApiError } from "../client";
 import type { ExtraCost, FinanceValues, NewOpportunity, OpportunityCard, OpportunityDetail } from "../opportunitiesApi";
-import { currentUserFixture, defaultFinance, leads, opportunitiesFixture, opportunityOptionsFixture, propertiesFixture } from "../../temp";
+import { getLead } from "../leadsApi";
+import { currentUserFixture, defaultFinance, opportunitiesFixture, opportunityOptionsFixture, propertiesFixture } from "../../temp";
 import { respond } from "./respond";
 
 // TODO: trocar pelo endpoint quando existir. Simula o servidor: as alterações ficam em memória até recarregar a página.
@@ -50,11 +51,15 @@ export async function addOpportunity(input: NewOpportunity) {
   const invalid = titleError(input.title) ?? (!opportunityOptionsFixture.zones.includes(input.zone) ? "Zona inválida" : undefined);
   if (invalid) throw new ApiError(422, invalid);
   if (!fitsRule(input.askingPrice, MONEY) || input.askingPrice <= 0 || !fitsRule(input.vvr, MONEY) || input.vvr <= 0) throw new ApiError(422, "Valores inválidos");
-  const property = input.propertyId === undefined ? undefined : propertiesFixture.find((item) => item.id === input.propertyId);
-  if (input.propertyId !== undefined && !property) throw new ApiError(422, "Imóvel inválido");
+  const sourceLead = input.leadId === undefined ? undefined : await getLead(input.leadId);
+  const leadProperty = sourceLead?.property;
+  const selectedPropertyId = input.propertyId ?? leadProperty?.id;
+  const propertyFromLead = selectedPropertyId !== undefined && leadProperty?.id === selectedPropertyId;
+  const property = selectedPropertyId === undefined || propertyFromLead
+    ? undefined
+    : propertiesFixture.find((item) => item.id === selectedPropertyId);
+  if (selectedPropertyId !== undefined && !property && !propertyFromLead) throw new ApiError(422, "Imóvel inválido");
   const id = Math.max(0, ...opportunitiesFixture.map((item) => item.id)) + 1;
-  const sourceLead = leads.find((item) => item.id === input.leadId);
-  if (input.leadId !== undefined && !sourceLead) throw new ApiError(422, "Lead de origem inválida");
   const lead = sourceLead && { id: sourceLead.id, name: sourceLead.contactName };
   const finance = defaultFinance(input.askingPrice, input.vvr);
   const now = new Date().toISOString();
@@ -73,7 +78,9 @@ export async function addOpportunity(input: NewOpportunity) {
     updatedAt: now,
     property: property
       ? { id: property.id, code: property.code, areaM2: property.areaM2, visitDate: property.visitDate, notes: property.notes, constructionYear: property.constructionYear, condition: property.condition, energyCertificate: property.energyCertificate }
-      : { code: `IM-${1100 + id}`, areaM2: 0 },
+      : propertyFromLead && leadProperty
+        ? { id: leadProperty.id, code: `IMO-${leadProperty.id}`, areaM2: leadProperty.areaM2 ?? 0 }
+        : { code: `IM-${1100 + id}`, areaM2: 0 },
     finance,
     extraCosts: [],
     phaseHistory: [],

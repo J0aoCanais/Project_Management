@@ -1,10 +1,9 @@
 // Limites dos campos das leads. Usados pelos formulários (não deixam escrever além disto)
-// e pelo servidor simulado (recusa o que chegar fora disto).
+// e pelos formulários antes de enviarem os dados para a API.
 
 export const LEAD_TEXT_LIMITS = {
   contactName: 80,
   phone: 20,
-  referredBy: 80,
   message: 500,
   contactOwner: 80,
   contactResult: 120,

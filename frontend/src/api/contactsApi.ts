@@ -1,5 +1,6 @@
 import { contactErrors } from "../lib/contactRules";
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
+import { listZones } from "./zonesApi";
 
 // Contactos: endpoints do Flask em /api/contacts (ver docs/api/contacts.md).
 
@@ -18,6 +19,7 @@ export interface Contact {
   phone: string;
   company: string;
   zone: string;
+  zoneId?: number;
   nif: string;
   address: string;
   notes: string;
@@ -42,7 +44,12 @@ export function isInvestor(contact: Pick<Contact, "roles">): boolean {
 
 // ---- Formato do Flask ----
 
-interface ApiRole {
+export interface ApiRole {
+  id: number;
+  name: string;
+}
+
+interface ApiZone {
   id: number;
   name: string;
 }
@@ -55,7 +62,7 @@ interface ApiContact {
   phone_number: string | null;
   address: string | null;
   company_name: string | null;
-  zone: string | null;
+  zone: ApiZone | null;
   notes: string | null;
   nif: string | null;
   consent_given: boolean | null;
@@ -76,7 +83,8 @@ function fromApi(contact: ApiContact): Contact {
     email: contact.email ?? "",
     phone: contact.phone_number ?? "",
     company: contact.company_name ?? "",
-    zone: contact.zone ?? "",
+    zone: contact.zone?.name ?? "",
+    zoneId: contact.zone?.id,
     nif: contact.nif ?? "",
     address: contact.address ?? "",
     notes: contact.notes ?? "",
@@ -100,14 +108,21 @@ async function roleIds(names: string[]): Promise<number[]> {
   return ids;
 }
 
-/** Corpo do pedido só com os campos enviados (o PATCH deixa os outros como estão). Strings vazias ficam null no backend. */
-async function toApi(input: Partial<ContactInput>): Promise<Record<string, unknown>> {
+/** Converte os valores do formulário de contacto para o schema do backend. */
+export async function contactInputToApi(input: Partial<ContactInput>): Promise<Record<string, unknown>> {
   const body: Record<string, unknown> = {};
   const map: [keyof ContactInput, string][] = [
-    ["name", "name"], ["email", "email"], ["phone", "phone_number"], ["company", "company_name"], ["zone", "zone"],
+    ["name", "name"], ["email", "email"], ["phone", "phone_number"], ["company", "company_name"],
     ["nif", "nif"], ["address", "address"], ["notes", "notes"], ["consentGiven", "consent_given"], ["consentChannel", "consent_channel"],
   ];
   for (const [key, apiKey] of map) if (input[key] !== undefined) body[apiKey] = input[key];
+  if (input.zone !== undefined) {
+    const zoneName = input.zone.trim();
+    const zones = zoneName ? await listZones() : [];
+    const zone = zones.find((item) => item.name === zoneName);
+    if (zoneName && !zone) throw new ApiError(422, "Zona inválida.");
+    body.zone_id = zone?.id ?? null;
+  }
   if (input.consentGiven !== undefined) body.consent_date = input.consentGiven ? (input.consentDate ?? new Date().toISOString()) : null;
   if (input.roles) body.role_ids = await roleIds(input.roles);
   return body;
@@ -131,6 +146,10 @@ export async function listContactTypes(): Promise<string[]> {
   return [...roles.map((role) => role.name).filter((name) => !isInvestorRole(name)), OTHER_TYPE];
 }
 
+export function listContactRoles(): Promise<ApiRole[]> {
+  return apiFetch<ApiRole[]>("/contacts/roles");
+}
+
 /** Contactos ativos, sem investidores (o backend já os tira da lista). */
 export async function listContacts(): Promise<Contact[]> {
   return listFromApi();
@@ -141,12 +160,12 @@ export async function getContact(id: number): Promise<Contact> {
 }
 
 export async function createContact(input: ContactInput): Promise<Contact> {
-  const body = await toApi({ ...input, roles: input.roles });
+  const body = await contactInputToApi({ ...input, roles: input.roles });
   return fromApi(await apiFetch<ApiContact>("/contacts/add", { method: "POST", body: JSON.stringify(body) }));
 }
 
 export async function updateContact(id: number, changes: Partial<ContactInput>): Promise<Contact> {
-  return fromApi(await apiFetch<ApiContact>(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(await toApi(changes)) }));
+  return fromApi(await apiFetch<ApiContact>(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(await contactInputToApi(changes)) }));
 }
 
 /** Soft delete: o contacto sai da lista mas o registo fica (deleted_at). */
