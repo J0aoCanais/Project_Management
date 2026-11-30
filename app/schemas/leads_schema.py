@@ -33,8 +33,7 @@ PROPERTY_FIELDS = (
     "district",
     "area_m2",
     "asking_price",
-    "vvr", 
-    "asking_price", 
+    "vvr",
     "first_proposal", 
     "max_proposal"
 )
