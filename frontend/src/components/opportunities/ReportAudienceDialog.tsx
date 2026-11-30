@@ -1,50 +1,41 @@
 import { useState, type FormEvent } from "react";
 
 import { useInvestors } from "../../hooks/useInvestors";
-import { investorKindLabel } from "../../lib/investorRules";
-import type { CaepTerm, InvestorKind, InvestorStructure } from "../../lib/taxRules";
-import InvestorStructureFields from "../investors/InvestorStructureFields";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
 import FormField from "../ui/FormField";
 import Select from "../ui/Select";
 
-/** Para quem é o relatório: decide o imposto aplicado à parte do investidor. */
+/** Para quem é o relatório (o investidor passivo). O tipo e o imposto vêm da análise da oportunidade. */
 export interface ReportAudience {
   investorName?: string;
-  kind: InvestorKind;
-  caep: CaepTerm;
 }
 
 interface Props {
-  /** Estrutura gravada na análise da oportunidade, usada quando ainda não há investidor. */
-  defaultStructure: InvestorStructure;
+  /** Resumo do investidor passivo da análise, ex.: "Particular · imposto 28%". */
+  passiveSummary: string;
   onConfirm: (audience: ReportAudience) => void;
   onClose: () => void;
 }
 
 const FORM_ID = "relatorio-investidor";
 
-/** Antes do relatório: escolher o investidor, ou a estrutura (particular/empresa e CAEP) se ainda não houver investidor. */
-function ReportAudienceDialog({ defaultStructure, onConfirm, onClose }: Props) {
+/** Antes do relatório: escolher o investidor passivo a quem se dirige (opcional). */
+function ReportAudienceDialog({ passiveSummary, onConfirm, onClose }: Props) {
   const investors = useInvestors();
   const [investorId, setInvestorId] = useState("");
-  const [structure, setStructure] = useState<InvestorStructure>(defaultStructure);
   const chosen = investors.data?.find((investor) => String(investor.id) === investorId);
-  // Um investidor sem estrutura no perfil (ainda não foi editado) também pede a estrutura.
-  const chosenKind = chosen?.profile.investorKind || undefined;
   const options = (investors.data ?? []).map((investor) => ({ value: String(investor.id), label: investor.name }));
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (chosen && chosenKind) onConfirm({ investorName: chosen.name, kind: chosenKind, caep: chosen.profile.caepTerm });
-    else onConfirm({ investorName: chosen?.name, ...structure });
+    onConfirm({ investorName: chosen?.name });
   };
 
   return (
     <Dialog
       title="Relatório para investidores"
-      description="O relatório mostra as contas na ótica do investidor: o que recebe depende da estrutura dele."
+      description="O relatório mostra as contas na ótica do investidor passivo: o que recebe depende do tipo e do imposto dele."
       onClose={onClose}
       footer={
         <>
@@ -63,15 +54,11 @@ function ReportAudienceDialog({ defaultStructure, onConfirm, onClose }: Props) {
             value={investorId}
             onChange={setInvestorId}
             options={options}
-            placeholder={investors.isPending ? "A carregar investidores…" : "Sem investidor (indicar a estrutura)"}
+            placeholder={investors.isPending ? "A carregar investidores…" : "Sem nome de investidor"}
           />
         </FormField>
-        {investors.isError && <p className="text-[11px] text-muted">Não foi possível carregar os investidores. Indique a estrutura.</p>}
-        {chosen && chosenKind ? (
-          <p className="text-[11px] text-muted">Estrutura do perfil: {investorKindLabel(chosen.profile)}.</p>
-        ) : (
-          <InvestorStructureFields value={structure} onChange={setStructure} />
-        )}
+        {investors.isError && <p className="text-[11px] text-muted">Não foi possível carregar os investidores.</p>}
+        <p className="text-[11px] text-muted">Investidor passivo da análise: {passiveSummary}. Para mudar, altere-o na análise financeira.</p>
       </form>
     </Dialog>
   );

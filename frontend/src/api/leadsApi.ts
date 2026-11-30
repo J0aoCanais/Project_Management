@@ -1,5 +1,4 @@
-import type { ContactInput } from "./contactsApi";
-import { contactInputToApi } from "./contactsApi";
+import { contactInputToApi, updateContact, type ContactInput } from "./contactsApi";
 import { apiFetch } from "./client";
 
 export type LeadStatus = "Nova" | "Contactada" | "Qualificada" | "Convertida" | "Descartada";
@@ -20,6 +19,8 @@ export interface LeadProperty {
   zoneId: number;
   zone: string;
   saleMotive: string;
+  /** O contacto da lead é o proprietário. */
+  contactOwns?: boolean;
   address?: string;
   district?: string;
   areaM2?: number;
@@ -85,6 +86,10 @@ export interface UpdateLeadInput {
   leadSourceId: number;
   consultantId: number | null;
   message: string;
+  /** Dados do contacto da lead (PATCH /api/contacts/:id). */
+  contact?: { id: number; changes: ContactInput };
+  /** Dados do imóvel da lead (PATCH /api/properties/:id). */
+  property?: { id: number; changes: NewLeadProperty };
 }
 
 interface ApiZone {
@@ -111,6 +116,7 @@ interface ApiProperty {
   typology: string | null;
   zone: ApiZone;
   sale_motive: string;
+  contact_owns?: boolean | null;
   address: string | null;
   district: string | null;
   area_m2: string | null;
@@ -164,6 +170,7 @@ function fromApi(lead: ApiLead): Lead {
           zoneId: lead.property.zone.id,
           zone: lead.property.zone.name,
           saleMotive: lead.property.sale_motive,
+          contactOwns: lead.property.contact_owns ?? undefined,
           address: lead.property.address ?? undefined,
           district: lead.property.district ?? undefined,
           areaM2: lead.property.area_m2 === null ? undefined : Number(lead.property.area_m2),
@@ -258,7 +265,24 @@ export async function importLeads(inputs: NewLeadInput[]): Promise<{ created: nu
   return { created, skipped };
 }
 
+/** Edita tudo o que a lead mostra: o contacto, o imóvel e os dados da própria lead. */
 export async function updateLead(id: number, input: UpdateLeadInput): Promise<Lead> {
+  if (input.contact) await updateContact(input.contact.id, input.contact.changes);
+  if (input.property) {
+    const property = input.property.changes;
+    await apiFetch(`/properties/${input.property.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        property_type: property.propertyType,
+        sale_motive: property.saleMotive,
+        zone_id: property.zoneId,
+        contact_owns: property.contactOwns,
+        typology: property.typology ?? null,
+        address: property.address ?? null,
+        district: property.district ?? null,
+      }),
+    });
+  }
   return fromApi(
     await apiFetch<ApiLead>(`/leads/${id}`, {
       method: "PATCH",

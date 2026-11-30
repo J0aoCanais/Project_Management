@@ -10,7 +10,6 @@ import Button from "../ui/Button";
 import PhaseStepper from "../ui/PhaseStepper";
 import Tabs from "../ui/Tabs";
 import FinanceAnalysis from "./FinanceAnalysis";
-import NewOpportunityDrawer from "./NewOpportunityDrawer";
 import OpportunityActivity from "./OpportunityActivity";
 import OpportunityDetailNotices from "./OpportunityDetailNotices";
 import OpportunityHeader from "./OpportunityHeader";
@@ -43,7 +42,6 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "resumo";
   const [pendingTab, setPendingTab] = useState<TabValue | null>(null);
   const [rejecting, setRejecting] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   /** "Avançar fase" abre primeiro o Dialog da nota. */
   const [advancing, setAdvancing] = useState(false);
@@ -75,7 +73,6 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         backTo={backTo}
         busy={move.isPending || convert.isPending}
         onReport={() => setReportOpen(true)}
-        onEdit={() => setEditing(true)}
         onReject={() => setRejecting(true)}
         onAdvance={() => setAdvancing(true)}
         onConvert={handleConvert}
@@ -117,7 +114,6 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         )}
       </div>
 
-      {editing && <NewOpportunityDrawer opportunity={detail} onClose={() => setEditing(false)} />}
       {rejecting && <RejectOpportunityDialog opportunityId={detail.id} onClose={() => setRejecting(false)} />}
       {pendingTab && (
         <UnsavedChangesDialog

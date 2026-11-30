@@ -1,6 +1,6 @@
 import { notifyNotConnected } from "../lib/backendNotice";
 import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
-import { IRC_RATE, IRS_RATE, type PassiveInvestorProfile } from "../lib/taxRules";
+import { IRC_RATE, suggestedPassiveTax, type InvestorKind } from "../lib/taxRules";
 import { ApiError, apiFetch } from "./client";
 import * as store from "./fixtures/opportunitiesStore";
 import { getLead, listLeads } from "./leadsApi";
@@ -41,15 +41,19 @@ export interface FinanceValues {
    * (`Opportunity.active_investor_percentage`, Integer no backend). O resto fica para a empresa.
    */
   investorSharePercent: number;
+  /** IRC da oportunidade, em percentagem (`Opportunity.irc`). Aplica-se a todo o lucro, antes da divisão. */
+  ircPercent: number;
+  /** O investidor passivo (fica com o resto do lucro) é particular ou empresa (`passive_investor_profile`). */
+  passiveInvestorKind: InvestorKind;
   /**
-   * Estrutura do investidor usada para simular o retorno líquido (`Opportunity.passive_investor_profile`).
-   * Decide o imposto aplicado só à parte do investidor.
+   * Imposto do investidor passivo, em percentagem (`passive_investor_tax`), aplicado só à parte dele.
+   * Editável; o sugerido vem do tipo e do CAEP, que se deduz do prazo previsto.
    */
-  investorProfile: PassiveInvestorProfile;
+  passiveInvestorTax: number;
 }
 
-/** Campos numéricos da análise (todos menos a estrutura do investidor). */
-export type FinanceNumberKey = Exclude<keyof FinanceValues, "investorProfile">;
+/** Campos numéricos da análise (todos menos o tipo de investidor passivo). */
+export type FinanceNumberKey = Exclude<keyof FinanceValues, "passiveInvestorKind">;
 
 export interface ExtraCost {
   id: string;
@@ -211,18 +215,9 @@ function toCard(item: ApiListItem): OpportunityCard {
   };
 }
 
-/** A estrutura do investidor no backend é "Particular"/"Empresa" + a taxa; o CAEP deduz-se da taxa (0 % = mais de um ano). */
-function profileFromApi(profile: string | null, tax: number | null): PassiveInvestorProfile {
-  if (profile === "Empresa") return tax === 0 ? "Empresa - CAEP superior a um ano" : "Empresa - CAEP inferior a um ano";
-  return "Particular";
-}
-
-function profileToApi(profile: PassiveInvestorProfile): { passive_investor_profile: string; passive_investor_tax: number } {
-  if (profile === "Particular") return { passive_investor_profile: "Particular", passive_investor_tax: IRS_RATE };
-  return { passive_investor_profile: "Empresa", passive_investor_tax: profile === "Empresa - CAEP superior a um ano" ? 0 : IRC_RATE };
-}
-
 function financeFromApi(finance: ApiFinance): { finance: FinanceValues; extraCosts: ExtraCost[] } {
+  const termMonths = finance.term_months ?? 6;
+  const passiveInvestorKind: InvestorKind = finance.passive_investor_profile === "Empresa" ? "Empresa" : "Particular";
   return {
     finance: {
       purchasePrice: num(finance.purchase_price),
@@ -233,9 +228,11 @@ function financeFromApi(finance: ApiFinance): { finance: FinanceValues; extraCos
       expectedSalePrice: num(finance.expected_sale_price),
       commissionPercent: num(finance.commission_percentage),
       commissionVatPercent: finance.commission_vat_percentage === null ? 23 : num(finance.commission_vat_percentage),
-      termMonths: finance.term_months ?? 6,
+      termMonths,
       investorSharePercent: finance.active_investor_percentage ?? 0,
-      investorProfile: profileFromApi(finance.passive_investor_profile, finance.passive_investor_tax),
+      ircPercent: finance.irc ?? IRC_RATE,
+      passiveInvestorKind,
+      passiveInvestorTax: finance.passive_investor_tax ?? suggestedPassiveTax(passiveInvestorKind, termMonths),
     },
     extraCosts: finance.other_costs.map((cost) => ({ id: String(cost.id), label: cost.name, value: num(cost.cost) })),
   };
@@ -252,9 +249,10 @@ function financeToApi(finance: FinanceValues, extraCosts: ExtraCost[]) {
     commission_percentage: finance.commissionPercent.toFixed(2),
     commission_vat_percentage: finance.commissionVatPercent.toFixed(2),
     term_months: Math.max(1, Math.round(finance.termMonths)),
-    irc: IRC_RATE,
+    irc: Math.round(finance.ircPercent),
     active_investor_percentage: Math.round(finance.investorSharePercent),
-    ...profileToApi(finance.investorProfile),
+    passive_investor_profile: finance.passiveInvestorKind,
+    passive_investor_tax: Math.round(finance.passiveInvestorTax),
     // Os custos com id numérico já existem no backend; os novos (id local) vão sem id.
     other_costs: extraCosts.map((cost) => ({ ...(/^\d+$/.test(cost.id) ? { id: Number(cost.id) } : {}), name: cost.label.trim(), cost: money(cost.value) })),
   };
@@ -288,7 +286,7 @@ export async function getOpportunity(id: number): Promise<OpportunityDetail> {
     typology: data.property.typology ?? "",
     askingPrice: num(data.property.asking_price),
     vvr: num(data.property.vvr),
-    estimatedProfit: profit > 0 ? (profit * (100 - IRC_RATE)) / 100 : profit,
+    estimatedProfit: profit > 0 ? (profit * (100 - values.ircPercent)) / 100 : profit,
     phaseIndex: phaseIndexOf(data.phase),
     daysInPhase: enteredAt ? Math.max(0, Math.floor((Date.now() - new Date(enteredAt).getTime()) / 86_400_000)) : 0,
     owner: { name: "—" },
