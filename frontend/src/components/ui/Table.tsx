@@ -6,6 +6,8 @@ export interface TableColumn<T> {
   align?: "left" | "right";
   /** Textos que podem ser muito longos (nomes, emails): cortados com "…" e completos ao passar o rato. */
   truncate?: boolean;
+  /** Textos que podem passar para a linha de baixo, para a tabela caber na largura sem scroll horizontal. */
+  wrap?: boolean;
   render: (row: T) => ReactNode;
 }
 
@@ -63,7 +65,10 @@ function Table<T>({ columns, rows, getRowKey, onRowClick, footer }: Props<T>) {
               className={`${rowClasses} ${onRowClick ? "cursor-pointer hover:bg-surface" : ""}`}
             >
               {columns.map((column) => (
-                <td key={column.key} className={`h-9 px-3 text-xs max-[720px]:h-auto max-[720px]:p-0 ${column.align === "right" ? "text-right" : "text-left"} ${mobileCell}`}>
+                <td
+                  key={column.key}
+                  className={`h-9 px-3 text-xs max-[720px]:h-auto max-[720px]:p-0 ${column.wrap ? "py-1.5 whitespace-normal wrap-anywhere" : ""} ${column.align === "right" ? "text-right" : "text-left"} ${mobileCell}`}
+                >
                   {renderCell(column, row)}
                 </td>
               ))}
