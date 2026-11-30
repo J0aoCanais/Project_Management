@@ -12,7 +12,7 @@ export interface FinanceResult {
   margin: number;
   /** Margem sobre a venda, em percentagem. */
   marginOnSale: number;
-  /** Em percentagem: 17.2 significa 17,2%. */
+  /** ROI depois do IRC, em percentagem: 17.2 significa 17,2%. */
   roi: number;
   /** Em percentagem. */
   annualRoi: number;
@@ -42,7 +42,8 @@ export function calcFinance(values: FinanceValues, extras: ExtraCost[]): Finance
   const split = profitSplit({ revenue: values.expectedSalePrice, costs: cost, investorSharePercent: values.investorSharePercent, ircPercent: values.ircPercent });
   const passive = applyTax(split.companyProfit, effectivePassiveTax(values.passiveInvestorKind, values.termMonths, values.passiveInvestorTax));
   const margin = split.profitBeforeTax;
-  const roi = cost > 0 ? (margin / cost) * 100 : 0;
+  // ROI depois do IRC (pedido do cliente): o que sobra para os investidores sobre o investimento total.
+  const roi = cost > 0 ? (split.profitAfterIrc / cost) * 100 : 0;
   const growth = 1 + roi / 100;
   const annualRoi = values.termMonths > 0 && growth >= 0 ? (Math.pow(growth, 12 / values.termMonths) - 1) * 100 : 0;
   const marginOnSale = values.expectedSalePrice > 0 ? (margin / values.expectedSalePrice) * 100 : 0;

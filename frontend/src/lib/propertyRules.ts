@@ -10,6 +10,10 @@ export const PROPERTY_TYPE_OPTIONS = propertyTypeOptions;
 export const DISTRICT_OPTIONS = districtOptions;
 export const SALE_REASON_OPTIONS = saleMotiveOptions;
 
+/** Estado de conservação e classe do certificado energético. */
+export const PROPERTY_CONDITION_OPTIONS = ["Novo", "Renovado", "Habitável", "A renovar", "Ruína"];
+export const ENERGY_CERTIFICATE_OPTIONS = ["A+", "A", "B", "B-", "C", "D", "E", "F", "Isento"];
+
 export const AREA: NumberRule = { min: 0, max: 99_999, decimals: 2 };
 export const MIN_AREA = 1;
 export const MIN_CONSTRUCTION_YEAR = 1800;
@@ -74,6 +78,11 @@ export function propertyErrors(input: PropertyInput, zoneIds: number[]): Propert
     vvr: input.vvr ? priceError(input.vvr, "o VVR") : undefined,
     visitDate: input.visitDate && !isValidIsoDate(input.visitDate) ? "Data de visita inválida." : undefined,
     sourceUrl: urlError(input.sourceUrl ?? ""),
+    firstProposal: input.firstProposal ? priceError(input.firstProposal, "a primeira proposta") : undefined,
+    maxProposal: input.maxProposal
+      ? priceError(input.maxProposal, "a proposta máxima") ??
+        (input.firstProposal && input.firstProposal > input.maxProposal ? "A proposta máxima não pode ser menor do que a primeira." : undefined)
+      : undefined,
     notes: (input.notes ?? "").length > PROPERTY_TEXT_LIMITS.notes ? `Máximo de ${PROPERTY_TEXT_LIMITS.notes} caracteres.` : undefined,
   };
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message)) as PropertyErrors;
@@ -91,6 +100,13 @@ export function compactPropertyErrors(
     typology: input.typology && !typologyOptions.includes(input.typology) ? "Escolha a tipologia." : undefined,
     address: input.address.trim() ? titleError(input.address) : undefined,
     district: input.district && !districtOptions.includes(input.district) ? "Escolha o distrito." : undefined,
+    askingPrice: input.askingPrice ? priceError(input.askingPrice, "o preço pedido") : undefined,
+    vvr: input.vvr ? priceError(input.vvr, "o VVR") : undefined,
+    firstProposal: input.firstProposal ? priceError(input.firstProposal, "a primeira proposta") : undefined,
+    maxProposal: input.maxProposal
+      ? priceError(input.maxProposal, "a proposta máxima") ??
+        (input.firstProposal && input.firstProposal > input.maxProposal ? "A proposta máxima não pode ser menor do que a primeira." : undefined)
+      : undefined,
   };
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message)) as Partial<Record<keyof typeof input, string>>;
 }

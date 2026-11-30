@@ -26,6 +26,8 @@ export interface LeadProperty {
   areaM2?: number;
   askingPrice?: number;
   vvr?: number;
+  firstProposal?: number;
+  maxProposal?: number;
 }
 
 export interface Lead {
@@ -70,6 +72,8 @@ export interface NewLeadProperty {
   areaM2?: number;
   askingPrice?: number;
   vvr?: number;
+  firstProposal?: number;
+  maxProposal?: number;
 }
 
 export type NewLeadInput = {
@@ -122,6 +126,8 @@ interface ApiProperty {
   area_m2: string | null;
   asking_price: string | null;
   vvr: string | null;
+  first_proposal?: string | null;
+  max_proposal?: string | null;
 }
 
 interface ApiContactLog {
@@ -176,6 +182,8 @@ function fromApi(lead: ApiLead): Lead {
           areaM2: lead.property.area_m2 === null ? undefined : Number(lead.property.area_m2),
           askingPrice: lead.property.asking_price === null ? undefined : Number(lead.property.asking_price),
           vvr: lead.property.vvr === null ? undefined : Number(lead.property.vvr),
+          firstProposal: lead.property.first_proposal == null ? undefined : Number(lead.property.first_proposal),
+          maxProposal: lead.property.max_proposal == null ? undefined : Number(lead.property.max_proposal),
         }
       : undefined,
     status: lead.status,
@@ -231,8 +239,10 @@ function toApiProperty(property: NewLeadProperty) {
     address: property.address || null,
     district: property.district || null,
     area_m2: property.areaM2 ?? null,
-    asking_price: property.askingPrice ?? null,
-    vvr: property.vvr ?? null,
+    asking_price: money(property.askingPrice),
+    vvr: money(property.vvr),
+    first_proposal: money(property.firstProposal),
+    max_proposal: money(property.maxProposal),
   };
 }
 
@@ -265,6 +275,9 @@ export async function importLeads(inputs: NewLeadInput[]): Promise<{ created: nu
   return { created, skipped };
 }
 
+/** Euros para o backend ("150000.00"); vazio ou 0 fica sem valor (o backend só aceita valores > 0). */
+const money = (value: number | undefined) => (value && value > 0 ? value.toFixed(2) : null);
+
 /** Edita tudo o que a lead mostra: o contacto, o imóvel e os dados da própria lead. */
 export async function updateLead(id: number, input: UpdateLeadInput): Promise<Lead> {
   if (input.contact) await updateContact(input.contact.id, input.contact.changes);
@@ -280,6 +293,10 @@ export async function updateLead(id: number, input: UpdateLeadInput): Promise<Le
         typology: property.typology ?? null,
         address: property.address ?? null,
         district: property.district ?? null,
+        asking_price: money(property.askingPrice),
+        vvr: money(property.vvr),
+        first_proposal: money(property.firstProposal),
+        max_proposal: money(property.maxProposal),
       }),
     });
   }

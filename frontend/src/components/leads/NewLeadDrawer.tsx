@@ -35,6 +35,10 @@ const emptyProperty: CompactPropertyValues = {
   typology: "",
   address: "",
   district: "",
+  askingPrice: 0,
+  vvr: 0,
+  firstProposal: 0,
+  maxProposal: 0,
 };
 const emptyNewContact: ContactFormValues = { ...emptyContactForm, type: "" };
 
@@ -61,6 +65,10 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
           typology: lead.property.typology ?? "",
           address: lead.property.address ?? "",
           district: lead.property.district ?? "",
+          askingPrice: lead.property.askingPrice ?? 0,
+          vvr: lead.property.vvr ?? 0,
+          firstProposal: lead.property.firstProposal ?? 0,
+          maxProposal: lead.property.maxProposal ?? 0,
         }
       : emptyProperty,
   );
@@ -134,6 +142,10 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
       typology: propertyValues.typology || undefined,
       address: propertyValues.address.trim() || undefined,
       district: propertyValues.district || undefined,
+      askingPrice: propertyValues.askingPrice || undefined,
+      vvr: propertyValues.vvr || undefined,
+      firstProposal: propertyValues.firstProposal || undefined,
+      maxProposal: propertyValues.maxProposal || undefined,
     };
     const leadSourceId = Number(sourceId);
     const selectedConsultantId = consultantId ? Number(consultantId) : null;

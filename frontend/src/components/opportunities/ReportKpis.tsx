@@ -12,8 +12,8 @@ function ReportKpis({ values, result }: Props) {
     { label: "Investimento total", value: formatMoney(result.cost) },
     { label: "Venda prevista", value: formatMoney(values.expectedSalePrice) },
     { label: "Margem estimada", value: formatMoney(result.margin) },
-    { label: "ROI", value: result.cost > 0 ? formatPercent(result.roi) : "—" },
-    { label: "ROI anualizado", value: result.cost > 0 && values.termMonths > 0 ? formatPercent(result.annualRoi) : "—" },
+    { label: "ROI (após IRC)", value: result.cost > 0 ? formatPercent(result.roi) : "—" },
+    { label: "ROI anualizado (após IRC)", value: result.cost > 0 && values.termMonths > 0 ? formatPercent(result.annualRoi) : "—" },
     { label: "Prazo", value: `${values.termMonths} ${values.termMonths === 1 ? "mês" : "meses"}` },
   ];
   return (
