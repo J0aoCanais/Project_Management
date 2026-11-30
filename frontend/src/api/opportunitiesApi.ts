@@ -78,7 +78,7 @@ export interface OpportunityDetail extends OpportunityCard {
   contactName?: string;
   /** Contacto em /contactos. */
   contactId?: number;
-  /** Observações da oportunidade (ainda sem campo no backend). */
+  /** Observações da oportunidade (`Opportunity.notes`), editáveis no Resumo. */
   notes?: string;
   updatedAt: string;
   finance: FinanceValues;
@@ -151,6 +151,7 @@ interface ApiListItem {
 interface ApiSummary {
   id: number;
   code: string;
+  notes?: string | null;
   last_activity_at: string | null;
   phase: ApiPhase;
   property: ApiPropertySummary;
@@ -299,6 +300,7 @@ export async function getOpportunity(id: number): Promise<OpportunityDetail> {
     },
     contactName: data.contact?.name,
     contactId: data.contact?.id,
+    notes: data.notes ?? undefined,
     updatedAt: data.last_activity_at ?? new Date().toISOString(),
     finance: values,
     extraCosts,
@@ -374,10 +376,10 @@ export async function saveOpportunityFinance(id: number, finance: FinanceValues,
   return getOpportunity(id);
 }
 
-/** As observações da oportunidade ainda não têm campo no backend. */
-export async function updateOpportunityNotes(_id: number, _notes: string): Promise<OpportunityDetail> {
-  notifyNotConnected("Observações da oportunidade", true);
-  throw new ApiError(501, "As observações da oportunidade ainda não estão ligadas ao backend.");
+/** Observações da oportunidade (`Opportunity.notes`, PATCH /api/opportunities/:id). */
+export async function updateOpportunityNotes(id: number, notes: string): Promise<OpportunityDetail> {
+  await apiFetch(`/opportunities/${id}`, { method: "PATCH", body: JSON.stringify({ notes: notes.trim() || null }) });
+  return getOpportunity(id);
 }
 
 /** Marcar como rejeitada/perdida é eliminar (soft delete) no backend. O motivo ainda não é guardado. */
