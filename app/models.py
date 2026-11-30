@@ -552,6 +552,7 @@ class Opportunity(Base):
     passive_investor_tax: Mapped[Optional[int]] = mapped_column(Integer)
     commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
     commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
 
     last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
