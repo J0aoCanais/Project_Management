@@ -1,5 +1,5 @@
 import type { ExtraCost, FinanceValues } from "../api/opportunitiesApi";
-import { profitSplit } from "./taxRules";
+import { applyTax, profitSplit } from "./taxRules";
 
 export interface FinanceResult {
   /** Soma dos outros custos. */
@@ -22,8 +22,12 @@ export interface FinanceResult {
   marginAfterTax: number;
   /** Parte da margem depois de IRC do investidor ativo (`investorSharePercent`), antes dos impostos da estrutura dele. */
   investorProfit: number;
-  /** O que fica para a empresa, depois de IRC. */
+  /** Parte do investidor passivo (o resto, depois de IRC), antes do imposto dele. */
   companyProfit: number;
+  /** Imposto do investidor passivo (`passiveInvestorTax` da parte dele). */
+  passiveTax: number;
+  /** O que o investidor passivo recebe, depois do imposto dele. */
+  passiveNet: number;
 }
 
 /**
@@ -35,7 +39,8 @@ export function calcFinance(values: FinanceValues, extras: ExtraCost[]): Finance
   // Multiplica antes de dividir: 355000 × 5% × 1,23 tem de dar 21 832,5 exatos, sem erro de vírgula flutuante.
   const commission = (values.expectedSalePrice * values.commissionPercent * (100 + values.commissionVatPercent)) / 10000;
   const cost = values.purchasePrice + values.imt + values.stampDuty + values.deedCosts + values.workCost + other + commission;
-  const split = profitSplit({ revenue: values.expectedSalePrice, costs: cost, investorSharePercent: values.investorSharePercent });
+  const split = profitSplit({ revenue: values.expectedSalePrice, costs: cost, investorSharePercent: values.investorSharePercent, ircPercent: values.ircPercent });
+  const passive = applyTax(split.companyProfit, values.passiveInvestorTax);
   const margin = split.profitBeforeTax;
   const roi = cost > 0 ? (margin / cost) * 100 : 0;
   const growth = 1 + roi / 100;
@@ -53,5 +58,7 @@ export function calcFinance(values: FinanceValues, extras: ExtraCost[]): Finance
     marginAfterTax: split.profitAfterIrc,
     investorProfit: split.investorProfit,
     companyProfit: split.companyProfit,
+    passiveTax: passive.tax,
+    passiveNet: passive.net,
   };
 }

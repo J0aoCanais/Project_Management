@@ -1,8 +1,7 @@
 import type { FinanceValues } from "../../api/opportunitiesApi";
 import type { FinanceResult } from "../../lib/finance";
 import { formatMoney, formatPercent } from "../../lib/format";
-import { investorKindLabel } from "../../lib/investorRules";
-import { IRC_RATE, netReturn } from "../../lib/taxRules";
+import { netReturnWithRate } from "../../lib/taxRules";
 import type { ReportAudience } from "./ReportAudienceDialog";
 
 interface Props {
@@ -25,14 +24,13 @@ interface Step {
  * O cash-on-cash é calculado sobre o investimento total da operação, como na folha do cliente.
  */
 function ReportInvestorSteps({ values, result, audience, className }: Props) {
-  const net = netReturn({ grossProfit: result.investorProfit, investedCapital: result.cost, termMonths: values.termMonths, kind: audience.kind, caep: audience.caep });
-  const structure = investorKindLabel({ investorKind: audience.kind, caepTerm: audience.caep });
-  const share = values.investorSharePercent;
+  const net = netReturnWithRate({ grossProfit: result.companyProfit, investedCapital: result.cost, termMonths: values.termMonths, taxRate: values.passiveInvestorTax });
+  const share = 100 - values.investorSharePercent;
   const steps: Step[] = [
     { label: "O que se fatura", detail: `Venda prevista de ${formatMoney(values.expectedSalePrice)} menos ${formatMoney(result.cost)} de custos`, value: formatMoney(result.margin) },
-    { label: `Menos IRC da operação (${IRC_RATE}%)`, value: formatMoney(-result.irc || 0) },
-    { label: `A sua parte (${formatPercent(share, 0)})`, detail: `Do lucro depois de IRC, ${formatMoney(result.marginAfterTax)}`, value: formatMoney(result.investorProfit) },
-    { label: `Menos impostos da estrutura (${formatPercent(net.taxRate, 0)})`, detail: structure, value: formatMoney(-net.tax || 0) },
+    { label: `Menos IRC da operação (${values.ircPercent}%)`, value: formatMoney(-result.irc || 0) },
+    { label: `A sua parte (${formatPercent(share, 0)})`, detail: `Do lucro depois de IRC, ${formatMoney(result.marginAfterTax)}; o investidor ativo fica com ${formatPercent(values.investorSharePercent, 0)}`, value: formatMoney(result.companyProfit) },
+    { label: `Menos o seu imposto (${formatPercent(values.passiveInvestorTax, 0)})`, detail: values.passiveInvestorKind, value: formatMoney(-net.tax || 0) },
     { label: "Quanto vai receber", value: formatMoney(net.netProfit), strong: true },
     {
       label: "Cash-on-cash · ROI anualizado",
@@ -43,7 +41,6 @@ function ReportInvestorSteps({ values, result, audience, className }: Props) {
   return (
     <section className="mt-[22px] break-inside-avoid">
       <h2 className={className}>O seu retorno{audience.investorName ? ` · ${audience.investorName}` : ""}</h2>
-      {share <= 0 && <p className="mb-2 text-xs text-muted">A percentagem do investidor ativo ainda não foi definida na análise financeira.</p>}
       <ol className="m-0 list-none p-0 tabular-nums">
         {steps.map((step, index) => (
           <li key={step.label} className={`flex items-start justify-between gap-3 py-1.5 text-xs ${step.strong ? "border-y-2 border-ink" : "border-b border-line"}`}>

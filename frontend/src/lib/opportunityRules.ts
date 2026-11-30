@@ -1,5 +1,5 @@
 import type { ExtraCost, FinanceNumberKey, FinanceValues } from "../api/opportunitiesApi";
-import { PASSIVE_INVESTOR_PROFILES } from "./taxRules";
+import { INVESTOR_KINDS } from "./taxRules";
 
 // Limites dos campos das oportunidades. Usados pelos formulários (não deixam escrever além disto)
 // e pelo servidor simulado (recusa o que chegar fora disto).
@@ -43,6 +43,8 @@ export const FINANCE_RULES: Record<FinanceNumberKey, NumberRule> = {
   commissionVatPercent: PERCENT,
   termMonths: MONTHS,
   investorSharePercent: WHOLE_PERCENT,
+  ircPercent: WHOLE_PERCENT,
+  passiveInvestorTax: WHOLE_PERCENT,
 };
 
 /** Dentro dos limites e com as casas decimais permitidas. */
@@ -72,7 +74,9 @@ export function financeErrors(values: FinanceValues): Partial<Record<keyof Finan
   if (!errors.expectedSalePrice && values.expectedSalePrice <= 0) errors.expectedSalePrice = "Indique o preço de venda previsto.";
   if (!errors.termMonths && values.termMonths < 1) errors.termMonths = "Indique o prazo (pelo menos 1 mês).";
   if (errors.investorSharePercent) errors.investorSharePercent = "Percentagem inteira entre 0 e 100.";
-  if (!PASSIVE_INVESTOR_PROFILES.includes(values.investorProfile)) errors.investorProfile = "Escolha a estrutura do investidor.";
+  if (errors.ircPercent) errors.ircPercent = "IRC: percentagem inteira entre 0 e 100.";
+  if (errors.passiveInvestorTax) errors.passiveInvestorTax = "Imposto: percentagem inteira entre 0 e 100.";
+  if (!INVESTOR_KINDS.includes(values.passiveInvestorKind)) errors.passiveInvestorKind = "Escolha se o investidor passivo é particular ou empresa.";
   return errors;
 }
 

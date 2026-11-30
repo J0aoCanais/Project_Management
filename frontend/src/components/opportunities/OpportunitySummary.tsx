@@ -1,22 +1,18 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { formatIsoDate, formatMoney } from "../../lib/format";
 import { entityPath } from "../../lib/links";
-import Button from "../ui/Button";
 import RecordFields from "../ui/RecordFields";
-import OpportunityNotesDialog from "./OpportunityNotesDialog";
 
 interface Props {
   detail: OpportunityDetail;
-  /** Uma oportunidade fechada (rejeitada ou convertida) já não se edita. */
-  editable: boolean;
+  /** Mantido por compatibilidade: as observações vêm do imóvel e já não se editam aqui. */
+  editable?: boolean;
 }
 
-function OpportunitySummary({ detail, editable }: Props) {
+function OpportunitySummary({ detail }: Props) {
   const { property } = detail;
-  const [editingNotes, setEditingNotes] = useState(false);
   return (
     <RecordFields
       title="Informação principal"
@@ -51,16 +47,11 @@ function OpportunitySummary({ detail, editable }: Props) {
         { label: "Data de visita", value: property.visitDate ? formatIsoDate(property.visitDate) : "—" },
       ]}
     >
+      {/* As observações são as notas do imóvel: editam-se no próprio imóvel. */}
       <div className="px-3 py-3">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-[11px] font-normal text-muted">Observações</h3>
-          {editable && (
-            <Button variant="icon" icon="edit" aria-label="Editar nota" title="Editar nota" onClick={() => setEditingNotes(true)} />
-          )}
-        </div>
-        <p className="text-xs leading-relaxed whitespace-pre-line wrap-anywhere">{detail.notes ?? "Sem observações."}</p>
+        <h3 className="mb-1 text-[11px] font-normal text-muted">Observações (do imóvel)</h3>
+        <p className="text-xs leading-relaxed whitespace-pre-line wrap-anywhere">{property.notes || "Sem observações."}</p>
       </div>
-      {editingNotes && <OpportunityNotesDialog opportunityId={detail.id} initialNotes={detail.notes ?? ""} onClose={() => setEditingNotes(false)} />}
     </RecordFields>
   );
 }

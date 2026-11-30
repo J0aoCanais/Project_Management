@@ -57,6 +57,7 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
           propertyType: lead.property.propertyType,
           saleMotive: lead.property.saleMotive,
           zoneId: String(lead.property.zoneId),
+          contactOwns: lead.property.contactOwns === undefined ? "" : lead.property.contactOwns ? "Sim" : "Não",
           typology: lead.property.typology ?? "",
           address: lead.property.address ?? "",
           district: lead.property.district ?? "",
@@ -93,9 +94,10 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
     ? "Escolha o tipo de contacto."
     : undefined;
   const errors = {
-    contact: lead ? {} : mode === "new" ? contactErrors(contactValues) : contactId && selectedContact ? {} : { name: "Escolha o contacto." },
-    type: mode === "new" ? typeError : undefined,
-    property: lead ? {} : compactPropertyErrors(propertyValues, zones.map((zone) => zone.id)),
+    // A editar, os dados do contacto e do imóvel também se podem mudar (e são validados).
+    contact: lead || mode === "new" ? contactErrors(contactValues) : contactId && selectedContact ? {} : { name: "Escolha o contacto." },
+    type: !lead && mode === "new" ? typeError : undefined,
+    property: lead && !lead.property ? {} : compactPropertyErrors(propertyValues, propertyZones.map((zone) => zone.id)),
     source: sourceOptions.some((source) => source.id === Number(sourceId)) ? undefined : "Indique a origem.",
     consultant: consultantId && !consultants.some((contact) => contact.id === Number(consultantId)) ? "Escolha um consultor válido." : undefined,
     message: message.length > LEAD_TEXT_LIMITS.message ? `Máximo de ${LEAD_TEXT_LIMITS.message} caracteres.` : undefined,
@@ -108,7 +110,7 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
     (mode === "new" && contactTypesQuery.isLoading) ||
     sourcesQuery.isError ||
     (!lead && zonesQuery.isError) ||
-    (!lead && mode === "existing" && (contactsQuery.isLoading || contactsQuery.isError)) ||
+    ((!!lead || mode === "existing") && (contactsQuery.isLoading || contactsQuery.isError)) ||
     (mode === "new" && contactTypesQuery.isError);
   const serverError = mutation.error instanceof Error ? mutation.error.message : undefined;
 
@@ -136,8 +138,15 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
     const leadSourceId = Number(sourceId);
     const selectedConsultantId = consultantId ? Number(consultantId) : null;
     if (lead) {
+      const currentContact = contacts.find((item) => item.id === lead.contactId);
       update.mutate(
-        { leadSourceId, consultantId: selectedConsultantId, message: message.trim() },
+        {
+          leadSourceId,
+          consultantId: selectedConsultantId,
+          message: message.trim(),
+          contact: { id: lead.contactId, changes: formToContactInput(contactValues, currentContact) },
+          property: lead.property ? { id: lead.property.id, changes: property } : undefined,
+        },
         { onSuccess: onClose },
       );
       return;
@@ -171,7 +180,7 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
   return (
     <Drawer
       title={lead ? "Editar lead" : "Nova lead"}
-      subtitle={lead ? "Atualize a origem, o consultor e a mensagem." : `A lead será criada com o estado ${leadStatusOptions[0]}.`}
+      subtitle={lead ? "Atualize o contacto, o imóvel e os dados da lead." : `A lead será criada com o estado ${leadStatusOptions[0]}.`}
       onClose={onClose}
       footer={
         <>
@@ -206,17 +215,17 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
 
         <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
           <h2 className="text-sm font-semibold">Contacto</h2>
-          {mode === "existing" ? (
+          {mode === "existing" && !lead ? (
             <FormField label="Contacto" error={showErrors ? errors.contact.name : undefined}>
               <Select
-                value={lead ? String(lead.contactId) : contactId}
+                value={contactId}
                 onChange={setContactId}
                 options={contacts.map((contact) => ({
                   value: String(contact.id),
                   label: contact.phone ? `${contact.name} · ${contact.phone}` : contact.name,
                 }))}
                 placeholder={contactsQuery.isLoading ? "A carregar contactos…" : "Selecionar contacto…"}
-                disabled={!!lead || contactsQuery.isLoading || contactsQuery.isError}
+                disabled={contactsQuery.isLoading || contactsQuery.isError}
                 invalid={showErrors && !!errors.contact.name}
               />
               {contactsQuery.isError && <span className="mt-1 block text-xs text-danger">Não foi possível carregar os contactos.</span>}
@@ -228,8 +237,9 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
               onChange={setContactValues}
               errors={contactErrors(contactValues)}
               showErrors={showErrors}
-              typeOptions={typeOptions}
+              typeOptions={lead ? undefined : typeOptions}
               typeError={errors.type}
+              showType={!lead}
               zoneOptions={contactZoneOptions}
             />
           )}
@@ -244,12 +254,10 @@ function NewLeadDrawer({ onClose, lead, onCreated }: Props) {
               variant="compact"
               values={propertyValues}
               onChange={setPropertyValues}
-              showErrors={showErrors && !lead}
+              showErrors={showErrors}
               zones={propertyZones}
-              disabled={!!lead}
             />
           )}
-          {lead && <p className="text-xs text-muted">Os dados do imóvel não são editáveis nesta tarefa.</p>}
         </section>
 
         <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5 min-[721px]:grid-cols-2">

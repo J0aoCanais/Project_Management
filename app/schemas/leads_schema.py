@@ -28,6 +28,7 @@ PROPERTY_FIELDS = (
     "typology",
     "zone",
     "sale_motive",
+    "contact_owns",
     "address",
     "district",
     "area_m2",

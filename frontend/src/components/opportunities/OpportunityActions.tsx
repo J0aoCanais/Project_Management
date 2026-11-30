@@ -8,13 +8,14 @@ interface Props {
   detail: OpportunityDetail;
   busy: boolean;
   onReport: () => void;
-  onEdit: () => void;
+  /** Já não há botão "Editar": os dados do imóvel editam-se no próprio imóvel. */
+  onEdit?: () => void;
   onReject: () => void;
   onAdvance: () => void;
   onConvert: () => void;
 }
 
-function OpportunityActions({ detail, busy, onReport, onEdit, onReject, onAdvance, onConvert }: Props) {
+function OpportunityActions({ detail, busy, onReport, onReject, onAdvance, onConvert }: Props) {
   const closed = Boolean(detail.rejection || detail.operationId);
   return (
     <>
@@ -30,7 +31,6 @@ function OpportunityActions({ detail, busy, onReport, onEdit, onReject, onAdvanc
       )}
       {!closed && (
         <>
-          <Button onClick={onEdit}>Editar</Button>
           <Button variant="danger" onClick={onReject}>
             Marcar como rejeitada/perdida
           </Button>

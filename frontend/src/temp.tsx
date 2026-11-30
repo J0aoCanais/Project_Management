@@ -189,7 +189,9 @@ export function defaultFinance(askingPrice: number, vvr: number, estimatedProfit
     commissionVatPercent: 23,
     termMonths: 12,
     investorSharePercent: 0,
-    investorProfile: "Particular",
+    ircPercent: 19,
+    passiveInvestorKind: "Particular",
+    passiveInvestorTax: 28,
   };
   if (estimatedProfit === undefined) return base;
   const { margin } = calcFinance(base, []);
@@ -267,7 +269,9 @@ const baixaDeCoimbra: OpportunityDetail = {
     commissionVatPercent: 23,
     termMonths: 10,
     investorSharePercent: 60,
-    investorProfile: "Empresa - CAEP inferior a um ano",
+    ircPercent: 19,
+    passiveInvestorKind: "Empresa",
+    passiveInvestorTax: 19,
   },
   extraCosts: [
     { id: "extra-1", label: "Licenças e projeto", value: 3500 },
