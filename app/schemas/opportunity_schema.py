@@ -488,29 +488,7 @@ class OpportunityListItemSchema(Schema):
             profit *= Decimal(100 - obj.irc) / Decimal(100)
         
         return profit.quantize(Decimal("0.01"))
-        
-
-# class OpportunityResponseSchema(Schema):
-#     """Flat representation for create/update responses."""
-#     #TODO: change this schema to show summary; create more shcemas for each tab
-
-#     id = fields.Integer()
-#     code = fields.String()
-#     phase_id = fields.Integer()
-#     property_id = fields.Integer()
-#     contact_id = fields.Integer()
-#     purchase_price = _money()
-#     work_cost = _money()
-#     expected_sale_price = _money()
-#     imt = _money()
-#     stamp_tax = _money()
-#     registry_costs = _money()
-#     term_months = fields.Integer(allow_none=True)
-#     irc = fields.Integer(allow_none=True)
-#     active_investor_percentage = fields.Integer(allow_none=True)
-#     passive_investor_profile = fields.String(allow_none=True)
-#     last_activity_at = fields.DateTime(allow_none=True)
-
+    
 
 class OpportunitySummarySchema(Schema):
     """
@@ -521,6 +499,8 @@ class OpportunitySummarySchema(Schema):
         id (int): Unique identifier of the opportunity.
 
         code (str): Opportunity reference code.
+
+        notes (str): Observations about the opportunity.
 
         last_activity_at (datetime | None): Date and time of the
             most recent activity associated with the opportunity.
@@ -537,6 +517,7 @@ class OpportunitySummarySchema(Schema):
     """
     id = fields.Integer()
     code = fields.String()
+    notes = fields.String()
     last_activity_at = fields.DateTime(allow_none=True)
     phase = fields.Nested(PhaseResponseSchema)
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
@@ -559,6 +540,8 @@ class OpportunityFinanceUpdateSchema(_OpportunityFields, BaseSchema):
     Raises:
         ValidationError: If no fields are provided for the update.
     """
+
+    notes = fields.String(allow_none=True, validate=validate.Length(max=MAX_LONG_TEXT))
 
     other_costs = fields.List(
         fields.Nested(AcquisitionCostInputSchema), validate=validate.Length(max=50)
