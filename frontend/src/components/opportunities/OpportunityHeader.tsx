@@ -11,7 +11,7 @@ interface Props {
   backTo: string;
   busy: boolean;
   onReport: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onReject: () => void;
   onAdvance: () => void;
   onConvert: () => void;

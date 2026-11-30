@@ -1,10 +1,10 @@
 import type { FinanceNumberKey, FinanceValues } from "../../api/opportunitiesApi";
 import { FINANCE_RULES } from "../../lib/opportunityRules";
-import { fromPassiveProfile, toPassiveProfile } from "../../lib/taxRules";
-import InvestorStructureFields from "../investors/InvestorStructureFields";
+import { INVESTOR_KINDS, caepFromTerm, suggestedPassiveTax, type InvestorKind } from "../../lib/taxRules";
 import FormField from "../ui/FormField";
 import NumberInput from "../ui/NumberInput";
 import PanelHeader from "../ui/PanelHeader";
+import Select from "../ui/Select";
 
 interface Props {
   values: FinanceValues;
@@ -21,10 +21,14 @@ const fields: { label: string; key: FinanceNumberKey; suffix: string }[] = [
   { label: "Custo da obra", key: "workCost", suffix: "€" },
   { label: "Preço de venda previsto", key: "expectedSalePrice", suffix: "€" },
   { label: "Prazo previsto (meses)", key: "termMonths", suffix: "meses" },
+  // O IRC aplica-se a todo o lucro, antes de se dividir entre os investidores.
+  { label: "IRC da oportunidade", key: "ircPercent", suffix: "%" },
   { label: "Percentagem do investidor ativo", key: "investorSharePercent", suffix: "%" },
 ];
 
 function FinanceAssumptionsForm({ values, errors, onChange }: Props) {
+  const caep = caepFromTerm(values.termMonths);
+  const suggested = suggestedPassiveTax(values.passiveInvestorKind, values.termMonths);
   return (
     <>
       <PanelHeader title="Pressupostos financeiros" />
@@ -40,19 +44,46 @@ function FinanceAssumptionsForm({ values, errors, onChange }: Props) {
                 suffix={field.suffix}
                 value={values[field.key]}
                 invalid={!!errors[field.key]}
-                onChange={(value) => onChange({ ...values, [field.key]: value })}
+                onChange={(value) =>
+                  // Mudar o prazo muda o CAEP e, com ele, o imposto sugerido do investidor passivo.
+                  onChange(
+                    field.key === "termMonths"
+                      ? { ...values, termMonths: value, passiveInvestorTax: suggestedPassiveTax(values.passiveInvestorKind, value) }
+                      : { ...values, [field.key]: value },
+                  )
+                }
               />
             </FormField>
           );
         })}
       </div>
-      <PanelHeader title="Estrutura do investidor" />
+      <PanelHeader title="Investidor passivo" />
       <div className="grid gap-3.5 px-3.5 py-4 min-[721px]:grid-cols-2">
-        <InvestorStructureFields
-          value={fromPassiveProfile(values.investorProfile)}
-          onChange={(structure) => onChange({ ...values, investorProfile: toPassiveProfile(structure) })}
-          hint="Só para simular: o imposto da estrutura aplica-se à parte do investidor, depois do IRC da operação. Ao gerar o relatório para um investidor, usa-se a estrutura do perfil dele."
-        />
+        <FormField label="Tipo de investidor passivo" error={errors.passiveInvestorKind}>
+          <Select
+            label="Tipo de investidor passivo"
+            value={values.passiveInvestorKind}
+            onChange={(kind) =>
+              onChange({ ...values, passiveInvestorKind: kind as InvestorKind, passiveInvestorTax: suggestedPassiveTax(kind as InvestorKind, values.termMonths) })
+            }
+            options={INVESTOR_KINDS}
+          />
+        </FormField>
+        <FormField label="Imposto do investidor passivo" error={errors.passiveInvestorTax}>
+          <NumberInput
+            min={FINANCE_RULES.passiveInvestorTax.min}
+            max={FINANCE_RULES.passiveInvestorTax.max}
+            decimals={FINANCE_RULES.passiveInvestorTax.decimals}
+            suffix="%"
+            value={values.passiveInvestorTax}
+            invalid={!!errors.passiveInvestorTax}
+            onChange={(value) => onChange({ ...values, passiveInvestorTax: value })}
+          />
+        </FormField>
+        <p className="text-[11px] text-muted min-[721px]:col-span-2">
+          {values.passiveInvestorKind === "Empresa" ? `Empresa com CAEP ${caep === "Mais de 1 ano" ? "superior" : "inferior"} a um ano (prazo de ${values.termMonths} meses)` : "Particular"}
+          : sugerido {suggested}%. O imposto aplica-se só à parte do investidor passivo, depois do IRC da oportunidade; pode ser alterado.
+        </p>
       </div>
     </>
   );

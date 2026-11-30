@@ -52,6 +52,24 @@ export function taxRate(kind: InvestorKind, caep: CaepTerm): number {
 
 const toCents = (euros: number) => Math.round(euros * 100);
 
+/** O CAEP deduz-se do prazo previsto: mais de 12 meses é "Mais de 1 ano". */
+export function caepFromTerm(termMonths: number): CaepTerm {
+  return termMonths > 12 ? "Mais de 1 ano" : "Menos de 1 ano";
+}
+
+/** Imposto sugerido para o investidor passivo: particular paga IRS; empresa paga IRC conforme o CAEP (pelo prazo). */
+export function suggestedPassiveTax(kind: InvestorKind, termMonths: number): number {
+  return taxRate(kind, caepFromTerm(termMonths));
+}
+
+/** Aplica uma taxa (em %) a um lucro, em cêntimos e cortado ao cêntimo como na folha do cliente. Um prejuízo não paga. */
+export function applyTax(grossProfit: number, ratePercent: number): { tax: number; net: number } {
+  const grossCents = toCents(grossProfit);
+  const rate = Math.min(100, Math.max(0, ratePercent || 0));
+  const netCents = grossCents > 0 ? Math.floor((grossCents * (100 - rate)) / 100) : grossCents;
+  return { tax: (grossCents - netCents) / 100, net: netCents / 100 };
+}
+
 export interface ProfitSplitInput {
   /** O que se fatura: a venda prevista, em euros. */
   revenue: number;
@@ -59,6 +77,8 @@ export interface ProfitSplitInput {
   costs: number;
   /** Parte do lucro do investidor ativo, em percentagem (0–100). */
   investorSharePercent: number;
+  /** IRC da oportunidade, em percentagem (por defeito `IRC_RATE`). */
+  ircPercent?: number;
 }
 
 export interface ProfitSplit {
@@ -76,9 +96,10 @@ export interface ProfitSplit {
  * Contas em cêntimos; o IRC e a parte do investidor são arredondados ao cêntimo e a empresa fica com o resto,
  * para as duas partes somarem sempre o lucro depois de IRC. Um prejuízo não se divide: fica todo na empresa.
  */
-export function profitSplit({ revenue, costs, investorSharePercent }: ProfitSplitInput): ProfitSplit {
+export function profitSplit({ revenue, costs, investorSharePercent, ircPercent = IRC_RATE }: ProfitSplitInput): ProfitSplit {
   const profitCents = toCents(revenue) - toCents(costs);
-  const ircCents = profitCents > 0 ? Math.round((profitCents * IRC_RATE) / 100) : 0;
+  const irc = Math.min(100, Math.max(0, ircPercent || 0));
+  const ircCents = profitCents > 0 ? Math.round((profitCents * irc) / 100) : 0;
   const afterCents = profitCents - ircCents;
   const share = Math.min(100, Math.max(0, investorSharePercent || 0));
   const investorCents = afterCents > 0 ? Math.round((afterCents * share) / 100) : 0;
@@ -116,6 +137,14 @@ export interface NetReturn {
  * Retorno líquido para o investidor. As contas são feitas em cêntimos e o lucro líquido é cortado ao cêntimo,
  * como na folha do cliente (47 037,39 × 0,81 = 38 100,2859 → 38 100,28). Um prejuízo não paga imposto.
  */
+/** Retorno líquido com uma taxa já escolhida (ex.: o imposto do investidor passivo, editável na oportunidade). */
+export function netReturnWithRate({ grossProfit, investedCapital, termMonths, taxRate: rate }: { grossProfit: number; investedCapital: number; termMonths: number; taxRate: number }): NetReturn {
+  const { tax, net } = applyTax(grossProfit, rate);
+  const cashOnCash = investedCapital > 0 ? (net / investedCapital) * 100 : 0;
+  const annualized = termMonths > 0 ? (cashOnCash * 12) / termMonths : 0;
+  return { taxRate: rate, tax, netProfit: net, cashOnCash, annualized };
+}
+
 export function netReturn({ grossProfit, investedCapital, termMonths, kind, caep }: NetReturnInput): NetReturn {
   const rate = taxRate(kind, caep);
   const grossCents = toCents(grossProfit);

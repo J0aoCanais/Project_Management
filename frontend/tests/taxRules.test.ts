@@ -4,6 +4,10 @@ import { test } from "node:test";
 
 import {
   PASSIVE_INVESTOR_PROFILES,
+  applyTax,
+  caepFromTerm,
+  netReturnWithRate,
+  suggestedPassiveTax,
   fromPassiveProfile,
   netReturn,
   profitSplit,
@@ -84,4 +88,25 @@ test("passive_investor_profile: os 3 valores do backend fazem ida e volta", () =
   assert.equal(toPassiveProfile({ kind: "Empresa", caep: "Mais de 1 ano" }), "Empresa - CAEP superior a um ano");
   assert.equal(toPassiveProfile({ kind: "Particular", caep: "Mais de 1 ano" }), "Particular");
   assert.deepEqual(fromPassiveProfile(null), { kind: "Particular", caep: "Menos de 1 ano" });
+});
+
+test("o CAEP deduz-se do prazo: mais de 12 meses é superior a um ano", () => {
+  assert.equal(caepFromTerm(12), "Menos de 1 ano");
+  assert.equal(caepFromTerm(13), "Mais de 1 ano");
+  assert.equal(suggestedPassiveTax("Empresa", 6), 19);
+  assert.equal(suggestedPassiveTax("Empresa", 18), 0);
+  assert.equal(suggestedPassiveTax("Particular", 18), 28);
+});
+
+test("IRC editável por oportunidade, antes da divisão", () => {
+  const split = profitSplit({ revenue: 200000, costs: 100000, investorSharePercent: 40, ircPercent: 21 });
+  assert.equal(split.irc, 21000);
+  assert.equal(split.investorProfit, 31600);
+  assert.equal(split.companyProfit, 47400);
+});
+
+test("imposto do investidor passivo editável, aplicado só à parte dele", () => {
+  const result = netReturnWithRate({ grossProfit: 47037.39, investedCapital: 231700, termMonths: 6, taxRate: 19 });
+  assert.equal(result.netProfit, 38100.28);
+  assert.equal(applyTax(-500, 28).tax, 0);
 });

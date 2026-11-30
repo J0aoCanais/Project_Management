@@ -1,7 +1,6 @@
 import type { FinanceValues } from "../../api/opportunitiesApi";
 import type { FinanceResult } from "../../lib/finance";
 import { formatMoney, formatPercent } from "../../lib/format";
-import { IRC_RATE } from "../../lib/taxRules";
 import Pill from "../ui/Pill";
 import FinanceSplitResults from "./FinanceSplitResults";
 import ResultsLine from "./ResultsLine";
@@ -21,7 +20,7 @@ function FinanceResultsCard({ values, result }: Props) {
     { label: "Comissão imobiliária (c/ IVA)", value: result.commission },
     { label: "Outros custos", value: result.other },
     // O IRC vem logo a seguir a "Outros custos", como na folha do cliente; não entra no investimento total.
-    { label: `IRC (${IRC_RATE}% do lucro)`, value: result.irc },
+    { label: `IRC (${values.ircPercent}% do lucro)`, value: result.irc },
   ];
   return (
     <aside className="min-w-0 rounded-panel bg-results p-[22px] wrap-anywhere text-white tabular-nums">
@@ -45,7 +44,7 @@ function FinanceResultsCard({ values, result }: Props) {
           {values.expectedSalePrice > 0 ? formatPercent(result.marginOnSale) : "—"} sobre a venda
         </small>
         <ul className="m-0 mt-3 grid list-none gap-1.5 border-t border-results-line p-0 pt-2.5">
-          <ResultsLine label={`IRC (${IRC_RATE}%)`} value={formatMoney(-result.irc || 0)} />
+          <ResultsLine label={`IRC (${values.ircPercent}%)`} value={formatMoney(-result.irc || 0)} />
           <ResultsLine label="Margem após IRC" value={formatMoney(result.marginAfterTax)} strong />
         </ul>
       </div>

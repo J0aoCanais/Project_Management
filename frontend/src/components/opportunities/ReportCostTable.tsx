@@ -1,7 +1,6 @@
 import type { ExtraCost, FinanceValues } from "../../api/opportunitiesApi";
 import type { FinanceResult } from "../../lib/finance";
 import { formatMoney, formatPercent } from "../../lib/format";
-import { IRC_RATE } from "../../lib/taxRules";
 
 interface Props {
   values: FinanceValues;
@@ -25,7 +24,7 @@ function ReportCostTable({ values, extras, result }: Props) {
     { label: `Comissão imobiliária (${formatPercent(commission, Number.isInteger(commission) ? 0 : 2)} + IVA)`, value: result.commission },
     ...extras.filter((extra) => extra.value).map((extra) => ({ label: extra.label || "Outro custo", value: extra.value })),
     // O IRC vem logo a seguir aos outros custos, como na folha do cliente. É sobre o lucro, por isso não soma ao investimento.
-    { label: `IRC (${IRC_RATE}% do lucro, fora do total)`, value: result.irc, outsideTotal: true },
+    { label: `IRC (${values.ircPercent}% do lucro, fora do total)`, value: result.irc, outsideTotal: true },
   ];
   return (
     <dl className="m-0 mb-[18px] tabular-nums">
