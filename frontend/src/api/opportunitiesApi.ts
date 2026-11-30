@@ -1,6 +1,6 @@
 import { notifyNotConnected } from "../lib/backendNotice";
 import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
-import { IRC_RATE, suggestedPassiveTax, type InvestorKind } from "../lib/taxRules";
+import { IRC_RATE, effectivePassiveTax, suggestedPassiveTax, type InvestorKind } from "../lib/taxRules";
 import { ApiError, apiFetch } from "./client";
 import * as store from "./fixtures/opportunitiesStore";
 import { getLead, listLeads } from "./leadsApi";
@@ -233,7 +233,7 @@ function financeFromApi(finance: ApiFinance): { finance: FinanceValues; extraCos
       investorSharePercent: finance.active_investor_percentage ?? 0,
       ircPercent: finance.irc ?? IRC_RATE,
       passiveInvestorKind,
-      passiveInvestorTax: finance.passive_investor_tax ?? suggestedPassiveTax(passiveInvestorKind, termMonths),
+      passiveInvestorTax: effectivePassiveTax(passiveInvestorKind, termMonths, finance.passive_investor_tax ?? suggestedPassiveTax(passiveInvestorKind, termMonths)),
     },
     extraCosts: finance.other_costs.map((cost) => ({ id: String(cost.id), label: cost.name, value: num(cost.cost) })),
   };
@@ -253,7 +253,7 @@ function financeToApi(finance: FinanceValues, extraCosts: ExtraCost[]) {
     irc: Math.round(finance.ircPercent),
     active_investor_percentage: Math.round(finance.investorSharePercent),
     passive_investor_profile: finance.passiveInvestorKind,
-    passive_investor_tax: Math.round(finance.passiveInvestorTax),
+    passive_investor_tax: Math.round(effectivePassiveTax(finance.passiveInvestorKind, finance.termMonths, finance.passiveInvestorTax)),
     // Os custos com id numérico já existem no backend; os novos (id local) vão sem id.
     other_costs: extraCosts.map((cost) => ({ ...(/^\d+$/.test(cost.id) ? { id: Number(cost.id) } : {}), name: cost.label.trim(), cost: money(cost.value) })),
   };

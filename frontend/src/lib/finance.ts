@@ -1,5 +1,5 @@
 import type { ExtraCost, FinanceValues } from "../api/opportunitiesApi";
-import { applyTax, profitSplit } from "./taxRules";
+import { applyTax, effectivePassiveTax, profitSplit } from "./taxRules";
 
 export interface FinanceResult {
   /** Soma dos outros custos. */
@@ -40,7 +40,7 @@ export function calcFinance(values: FinanceValues, extras: ExtraCost[]): Finance
   const commission = (values.expectedSalePrice * values.commissionPercent * (100 + values.commissionVatPercent)) / 10000;
   const cost = values.purchasePrice + values.imt + values.stampDuty + values.deedCosts + values.workCost + other + commission;
   const split = profitSplit({ revenue: values.expectedSalePrice, costs: cost, investorSharePercent: values.investorSharePercent, ircPercent: values.ircPercent });
-  const passive = applyTax(split.companyProfit, values.passiveInvestorTax);
+  const passive = applyTax(split.companyProfit, effectivePassiveTax(values.passiveInvestorKind, values.termMonths, values.passiveInvestorTax));
   const margin = split.profitBeforeTax;
   const roi = cost > 0 ? (margin / cost) * 100 : 0;
   const growth = 1 + roi / 100;
