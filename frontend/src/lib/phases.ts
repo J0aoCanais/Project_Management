@@ -30,6 +30,14 @@ export const OPERATION_PHASES: Phase[] = [
   { name: "Fechado" },
 ];
 
+/** Nome da fase como vem do backend ("analise financeira") → nome do frontend ("Análise financeira"). */
+export function phaseDisplayName(name: string | null | undefined): string {
+  if (!name) return "—";
+  const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const known = [...OPPORTUNITY_PHASES, ...OPERATION_PHASES].find((phase) => plain(phase.name) === plain(name));
+  return known?.name ?? name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 export const LAST_OPPORTUNITY_PHASE = OPPORTUNITY_PHASES.length - 1;
 
 export function isStalled(phase: Phase, daysInPhase: number): boolean {

@@ -1,3 +1,4 @@
+import { phaseDisplayName } from "../lib/phases";
 import { apiFetch } from "./client";
 
 // Imóveis: endpoints do Flask em /api/properties (ver docs/api/properties.md).
@@ -180,7 +181,7 @@ function fromApi(item: ApiProperty): PropertyDetail {
     profit: toNumber(item.profit),
     visitDate: item.visit_date ? item.visit_date.slice(0, 10) : undefined,
     stage: item.stage ?? "lead",
-    stagePhase: item.stage_phase ?? null,
+    stagePhase: item.stage_phase ? phaseDisplayName(item.stage_phase) : null,
     leadId: item.lead_id,
     leadStatus: item.lead_status ?? null,
     contactId: item.contact_id ?? null,
@@ -280,7 +281,7 @@ export async function getPropertyRelated(id: number): Promise<PropertyRelatedRec
   const records: PropertyRelatedRecord[] = [];
   for (const kind of ["opportunity", "operation"] as const) {
     const link = result.data[kind];
-    if (link?.id) records.push({ kind, id: link.id, name: link.code ?? `#${link.id}`, phase: phaseName(link.phase) });
+    if (link?.id) records.push({ kind, id: link.id, name: link.code ?? `#${link.id}`, phase: phaseDisplayName(phaseName(link.phase)) });
   }
   return records;
 }

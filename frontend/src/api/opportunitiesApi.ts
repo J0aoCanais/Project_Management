@@ -1,5 +1,5 @@
 import { notifyNotConnected } from "../lib/backendNotice";
-import { OPPORTUNITY_PHASES } from "../lib/phases";
+import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
 import { IRC_RATE, IRS_RATE, type PassiveInvestorProfile } from "../lib/taxRules";
 import { ApiError, apiFetch } from "./client";
 import * as store from "./fixtures/opportunitiesStore";
@@ -189,12 +189,7 @@ const money = (value: number): string => (Number.isFinite(value) && value > 0 ? 
 
 /** As fases do backend têm id = posição (1 a 8 nas oportunidades); o frontend usa o índice 0 a 7. */
 const phaseIndexOf = (phase: ApiPhase) => Math.min(OPPORTUNITY_PHASES.length - 1, Math.max(0, phase.id - 1));
-/** "analise financeira" → "Análise financeira" (o nome do frontend, com acentos). */
-const phaseLabel = (name: string | null) => {
-  if (!name) return "—";
-  const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-  return OPPORTUNITY_PHASES.find((phase) => plain(phase.name) === plain(name))?.name ?? name.charAt(0).toUpperCase() + name.slice(1);
-};
+const phaseLabel = phaseDisplayName;
 
 function titleOf(property: ApiPropertySummary, code: string) {
   return property.address || [property.property_type, property.typology, property.zone?.name].filter(Boolean).join(" · ") || code;
