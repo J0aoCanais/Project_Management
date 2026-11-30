@@ -32,6 +32,13 @@ function BackendNotice() {
     return () => window.removeEventListener(BACKEND_NOTICE_EVENT, show);
   }, []);
 
+  // Ao entrar numa área com dados de teste (pelo menu ou por um link), avisa logo; a página abre na mesma por baixo.
+  // Só quando se muda de área: navegar dentro de Operações (lista → detalhe) não repete o aviso.
+  const area = simulatedFeature(pathname);
+  useEffect(() => {
+    if (area) notifyNotConnected(area, false, true);
+  }, [area]);
+
   // Esc fecha o aviso, sem fechar também o drawer que está por baixo.
   useEffect(() => {
     if (!notice) return;
@@ -83,7 +90,9 @@ function BackendNotice() {
           <p className="leading-relaxed text-ink">
             {notice.blocked
               ? "Esta ação ainda não tem endpoint no servidor, por isso não foi feita."
-              : "Esta parte da aplicação ainda usa dados de teste: pode experimentar, mas as alterações não ficam guardadas e desaparecem ao recarregar a página."}
+              : notice.page
+                ? "Pode ver e experimentar esta página, mas ainda usa dados de teste: o que alterar não fica guardado e desaparece ao recarregar a página."
+                : "Esta parte da aplicação ainda usa dados de teste: pode experimentar, mas as alterações não ficam guardadas e desaparecem ao recarregar a página."}
           </p>
           <div className="flex justify-end">
             <button
@@ -92,7 +101,7 @@ function BackendNotice() {
               onClick={close}
               className="h-[36px] rounded-control bg-brand px-4 text-xs font-semibold text-white hover:bg-brand-dark"
             >
-              Entendi
+              {notice.page ? "Continuar para a página" : "Entendi"}
             </button>
           </div>
         </div>

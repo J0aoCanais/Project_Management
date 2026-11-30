@@ -8,10 +8,12 @@ export interface BackendNoticeDetail {
   feature: string;
   /** Com `blocked`, a ação não foi feita (não há onde a guardar). Sem ele, foi feita só nos dados de teste. */
   blocked?: boolean;
+  /** Com `page`, o aviso aparece ao entrar na página (pelo menu), antes de se carregar em qualquer botão. */
+  page?: boolean;
 }
 
-export function notifyNotConnected(feature: string, blocked = false): void {
-  window.dispatchEvent(new CustomEvent<BackendNoticeDetail>(BACKEND_NOTICE_EVENT, { detail: { feature, blocked } }));
+export function notifyNotConnected(feature: string, blocked = false, page = false): void {
+  window.dispatchEvent(new CustomEvent<BackendNoticeDetail>(BACKEND_NOTICE_EVENT, { detail: { feature, blocked, page } }));
 }
 
 /** Rotas que ainda funcionam só com dados de teste (src/temp.tsx). */
