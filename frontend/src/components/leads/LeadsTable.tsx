@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { Lead } from "../../api/leadsApi";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatMoney } from "../../lib/format";
 import Table, { type TableColumn } from "../ui/Table";
 import LeadStatusPill from "./LeadStatusPill";
 
@@ -22,9 +22,15 @@ const columns: TableColumn<Lead>[] = [
           to={`/imoveis/${lead.property.id}`}
           onClick={(event) => event.stopPropagation()}
         >
-          {[lead.property.propertyType, lead.property.typology, lead.property.saleMotive].filter(Boolean).join(" · ")}
+          {[lead.property.propertyType, lead.property.typology].filter(Boolean).join(" · ")}
         </Link>
       ) : "—",
+  },
+  {
+    key: "prices",
+    header: "Preço pedido · VVR",
+    align: "right",
+    render: (lead) => [lead.property?.askingPrice, lead.property?.vvr].map((value) => (value ? formatMoney(value) : "—")).join(" · "),
   },
   { key: "zone", header: "Zona", render: (lead) => lead.zone },
   { key: "phone", header: "Telemóvel", render: (lead) => lead.phone },

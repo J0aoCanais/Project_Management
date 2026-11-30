@@ -62,6 +62,11 @@ function rowToInput(
     typology,
     district,
     address,
+    // A importação de Excel não traz valores: preenchem-se depois na lead ou no imóvel.
+    askingPrice: 0,
+    vvr: 0,
+    firstProposal: 0,
+    maxProposal: 0,
   };
   const contactValues = { ...emptyContactForm, name, email, phone, type };
 

@@ -80,6 +80,12 @@ export interface PropertyInput {
   visitDate?: string;
   sourceUrl?: string;
   notes?: string;
+  /** Primeira proposta e proposta máxima (o backend exige primeira ≤ máxima). 0 = sem valor. */
+  firstProposal: number;
+  maxProposal: number;
+  /** Estado de conservação (`property_condition`). */
+  condition: string;
+  energyCertificate: string;
 }
 
 /** Campos do imóvel pedidos ao criar uma lead (tarefa 10). */
@@ -91,6 +97,11 @@ export interface CompactPropertyValues {
   typology: string;
   address: string;
   district: string;
+  /** Valores em euros; 0 = por indicar. */
+  askingPrice: number;
+  vvr: number;
+  firstProposal: number;
+  maxProposal: number;
 }
 
 export interface PropertySearch {
@@ -218,6 +229,10 @@ function toApi(input: PropertyInput): Record<string, unknown> {
     // O backend não aceita null num URL; um URL vazio simplesmente não é enviado.
     ...(input.sourceUrl?.trim() ? { source_url: input.sourceUrl.trim() } : {}),
     notes: input.notes?.trim() || null,
+    first_proposal: toDecimal(input.firstProposal),
+    max_proposal: toDecimal(input.maxProposal),
+    property_condition: input.condition || null,
+    energy_certificate: input.energyCertificate || null,
   };
 }
 
@@ -241,6 +256,10 @@ export function propertyToInput(property: PropertyDetail): PropertyInput {
     visitDate: property.visitDate,
     sourceUrl: property.sourceUrl,
     notes: property.notes,
+    firstProposal: property.firstProposal ?? 0,
+    maxProposal: property.maxProposal ?? 0,
+    condition: property.condition ?? "",
+    energyCertificate: property.energyCertificate ?? "",
   };
 }
 

@@ -53,11 +53,11 @@ function FinanceResultsCard({ values, result }: Props) {
 
       <div className="mt-5 grid grid-cols-2 gap-[15px]">
         <div>
-          <span className="mb-1 block text-[11px] text-results-muted">ROI</span>
+          <span className="mb-1 block text-[11px] text-results-muted">ROI (após IRC)</span>
           <strong className="text-lg">{result.cost > 0 ? formatPercent(result.roi) : "—"}</strong>
         </div>
         <div>
-          <span className="mb-1 block text-[11px] text-results-muted">ROI anualizado</span>
+          <span className="mb-1 block text-[11px] text-results-muted">ROI anualizado (após IRC)</span>
           <strong className="text-lg">{result.cost > 0 && values.termMonths > 0 ? formatPercent(result.annualRoi) : "—"}</strong>
         </div>
       </div>

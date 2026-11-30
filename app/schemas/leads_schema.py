@@ -34,6 +34,8 @@ PROPERTY_FIELDS = (
     "area_m2",
     "asking_price",
     "vvr",
+    "first_proposal", 
+    "max_proposal"
 )
 CONSULTANT_FIELDS = ("id", "name")
 

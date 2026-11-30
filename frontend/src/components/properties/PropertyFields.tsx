@@ -73,6 +73,8 @@ function PropertyFields({ property }: Props) {
           { label: "Data de visita", value: property.visitDate ? formatIsoDate(property.visitDate) : dash },
           { label: "Preço pedido", value: money(property.askingPrice) },
           { label: "VVR", value: money(property.vvr) },
+          { label: "Primeira proposta", value: money(property.firstProposal) },
+          { label: "Proposta máxima", value: money(property.maxProposal) },
           { label: "Lucro estimado", value: money(property.profit) },
           {
             label: "Anúncio",

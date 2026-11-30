@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { CompactPropertyValues, PropertyInput } from "../../api/propertiesApi";
-import { AREA, PROPERTY_TEXT_LIMITS, compactPropertyErrors, propertyErrors } from "../../lib/propertyRules";
+import { AREA, ENERGY_CERTIFICATE_OPTIONS, PROPERTY_CONDITION_OPTIONS, PROPERTY_TEXT_LIMITS, compactPropertyErrors, propertyErrors } from "../../lib/propertyRules";
 import { MONEY, TEXT_LIMITS } from "../../lib/opportunityRules";
 import { useZones } from "../../hooks/useZones";
 import { contactOwnsOptions, districtOptions, leadPropertyTypeOptions, propertyTypeOptions, saleMotiveOptions, typologyOptions } from "../../temp";
@@ -32,6 +32,9 @@ interface CompactProps {
 
 type Props = FullProps | CompactProps;
 
+/** Um valor antigo que já não está na lista continua visível até se escolher outro. */
+const withCurrent = (options: string[], current: string) => (current && !options.includes(current) ? [...options, current] : options);
+
 const empty: PropertyInput = {
   address: "",
   typology: "",
@@ -45,6 +48,10 @@ const empty: PropertyInput = {
   areaM2: 0,
   askingPrice: 0,
   vvr: 0,
+  firstProposal: 0,
+  maxProposal: 0,
+  condition: "",
+  energyCertificate: "",
 };
 
 /** Campos do imóvel: completo para editar, compacto dentro da nova lead. */
@@ -82,6 +89,27 @@ function PropertyForm(props: Props) {
         <FormField label="Distrito (opcional)" error={error("district")}>
           <Select value={props.values.district} onChange={(value) => setCompact("district", value)} options={districtOptions} placeholder="Selecionar distrito…" disabled={props.disabled} invalid={!!error("district")} />
         </FormField>
+        {(
+          [
+            ["askingPrice", "Preço pedido (opcional)"],
+            ["vvr", "VVR (opcional)"],
+            ["firstProposal", "Primeira proposta (opcional)"],
+            ["maxProposal", "Proposta máxima (opcional)"],
+          ] as const
+        ).map(([key, label]) => (
+          <FormField key={key} label={label} error={error(key)}>
+            <NumberInput
+              min={MONEY.min}
+              max={MONEY.max}
+              decimals={MONEY.decimals}
+              suffix="€"
+              value={props.values[key]}
+              onChange={(value) => setCompact(key, value)}
+              invalid={!!error(key)}
+              disabled={props.disabled}
+            />
+          </FormField>
+        ))}
         <FormField label="Morada (opcional)" error={error("address")} className="min-[721px]:col-span-2">
           <input
             className={`${inputClasses} ${error("address") ? "border-danger" : ""}`}
@@ -104,7 +132,7 @@ function PropertyForm(props: Props) {
     onSubmit({ ...values, address: values.address.trim(), sourceUrl: values.sourceUrl?.trim() || undefined, notes: values.notes?.trim() || undefined });
   };
   const zoneSelectOptions = (zones.data ?? []).map((zone) => ({ value: String(zone.id), label: zone.name }));
-  const money = (key: "askingPrice" | "vvr", label: string) => (
+  const money = (key: "askingPrice" | "vvr" | "firstProposal" | "maxProposal", label: string) => (
     <FormField label={`${label} (opcional)`} error={shown(key)}>
       <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={values[key]} onChange={(value) => set(key, value)} invalid={!!shown(key)} />
     </FormField>
@@ -168,6 +196,14 @@ function PropertyForm(props: Props) {
       </FormField>
       {money("askingPrice", "Preço pedido")}
       {money("vvr", "VVR")}
+      {money("firstProposal", "Primeira proposta")}
+      {money("maxProposal", "Proposta máxima")}
+      <FormField label="Estado de conservação (opcional)" error={shown("condition")}>
+        <Select value={values.condition} onChange={(value) => set("condition", value)} options={withCurrent(PROPERTY_CONDITION_OPTIONS, values.condition)} placeholder="Por indicar" invalid={!!shown("condition")} />
+      </FormField>
+      <FormField label="Certificado energético (opcional)" error={shown("energyCertificate")}>
+        <Select value={values.energyCertificate} onChange={(value) => set("energyCertificate", value)} options={withCurrent(ENERGY_CERTIFICATE_OPTIONS, values.energyCertificate)} placeholder="Por indicar" invalid={!!shown("energyCertificate")} />
+      </FormField>
       <FormField label="Data de visita (opcional)" error={shown("visitDate")}>
         <input type="date" className={inputClasses} value={values.visitDate ?? ""} onChange={(e) => set("visitDate", e.target.value || undefined)} />
       </FormField>

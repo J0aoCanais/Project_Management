@@ -12,7 +12,10 @@ import LeadStatusPill from "../components/leads/LeadStatusPill";
 import NewOpportunityDrawer from "../components/opportunities/NewOpportunityDrawer";
 import NewLeadDrawer from "../components/leads/NewLeadDrawer";
 import Notice from "../components/ui/Notice";
-import { formatDate } from "../lib/format";
+import { formatDate, formatMoney } from "../lib/format";
+
+/** Euros ou "—" quando ainda não há valor. */
+const money = (value: number | undefined) => (value ? formatMoney(value) : "—");
 
 function LeadDetailPage() {
   const { id } = useParams();
@@ -51,7 +54,10 @@ function LeadDetailPage() {
             { label: "Tipo", value: lead.property.propertyType },
             { label: "Tipologia", value: lead.property.typology ?? "—" },
             { label: "Zona", value: lead.property.zone },
-            { label: "Motivo de venda", value: lead.property.saleMotive },
+            { label: "Preço pedido", value: money(lead.property.askingPrice) },
+            { label: "VVR", value: money(lead.property.vvr) },
+            { label: "Primeira proposta", value: money(lead.property.firstProposal) },
+            { label: "Proposta máxima", value: money(lead.property.maxProposal) },
             { label: "Morada", value: lead.property.address ?? "—" },
             {
               label: "Aceder",
