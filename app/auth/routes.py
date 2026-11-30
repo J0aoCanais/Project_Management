@@ -66,6 +66,11 @@ def _user_json(user):
 @auth_bp.route("/login", methods=["GET", "POST"])
 @limiter.limit("5 per minute", methods=["POST"])
 def login():
+    # With the React bundle built (single-service deploy), /login is the React page.
+    from ..spa import has_bundle, index_response
+    if request.method == "GET" and has_bundle():
+        return redirect("/") if current_user.is_authenticated else index_response()
+
     if current_user.is_authenticated:
         return redirect(url_for("demos.dashboard"))
 

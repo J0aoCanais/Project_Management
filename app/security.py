@@ -47,7 +47,9 @@ def owner_required(view):
     return wrapper
 
 #Everything not listed here requires login, so a new blueprint is private by default
-PUBLIC_ENDPOINTS = {"auth.login", "auth.api_login", "demos.health", "static", "auth.get_csrf_token", "demos.get_csrf_token"}
+PUBLIC_ENDPOINTS = {"auth.login", "auth.api_login", "demos.health", "static", "auth.get_csrf_token", "demos.get_csrf_token",
+                    # The React shell (index.html) has no data; the API behind it still requires login.
+                    "spa.index"}
  
 
 # Hooks applied to the entirety of the app (every Blueprint) 

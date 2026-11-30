@@ -20,8 +20,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Then copy the application code
+# Then copy the application code, and the React bundle built in stage 1
 COPY . .
+COPY --from=frontend /app/static/dist ./app/static/dist
 
 # Don't run as root inside the container
 RUN useradd --create-home appuser && chown -R appuser /app

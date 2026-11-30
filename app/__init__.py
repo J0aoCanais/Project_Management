@@ -47,6 +47,11 @@ def create_app(config_class=Config):
     app.register_blueprint(opportunities_bp, url_prefix="/api/opportunities")
     app.register_blueprint(zones_bp, url_prefix="/api/zones")
  
+    # Last: the React app answers every other path (only when the bundle is built).
+    from .spa import spa_bp
+
+    app.register_blueprint(spa_bp)
+
     register_security_hooks(app)
  
     from .cli import register_cli
