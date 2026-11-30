@@ -53,9 +53,12 @@ RECENT_ACTIVITY_LIMIT = 5
 #Activity names for logs
 ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
 
-def _to_money(value) -> Decimal:
+def _to_money(value):
     """Normalise to a 2-decimal Decimal (works whether the Property price
-    columns are Numeric or still Float)."""
+    columns are Numeric or still Float). A property created with its lead may
+    not have prices yet: None stays None instead of failing."""
+    if value is None:
+        return None
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { ApiError } from "../../api/client";
 import type { LeadProperty } from "../../api/leadsApi";
 import type { NewOpportunity, OpportunityDetail } from "../../api/opportunitiesApi";
 import { useCreateOpportunity, useOpportunityOptions, useUpdateOpportunity } from "../../hooks/useOpportunities";
@@ -93,7 +94,14 @@ function NewOpportunityDrawer({ onClose, fromLead, initial = {}, onCreated, oppo
       }
     >
       <form id={FORM_ID} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
-        {mutation.isError && <Notice tone="warning">{opportunity ? "Não foi possível guardar as alterações." : "Não foi possível criar a oportunidade."} Tente novamente.</Notice>}
+        {mutation.isError && (
+          <Notice tone="warning">
+            {/* Erros de validação do servidor (400/409/422) dizem o que corrigir; os outros pedem para tentar de novo. */}
+            {mutation.error instanceof ApiError && [400, 409, 422].includes(mutation.error.status)
+              ? mutation.error.message
+              : `${opportunity ? "Não foi possível guardar as alterações." : "Não foi possível criar a oportunidade."} Tente novamente.`}
+          </Notice>
+        )}
         <FormField label="Imóvel / morada" error={showErrors ? errors.title : undefined}>
           {/* Textarea para a morada passar para a linha de baixo; continua a ser uma só linha de texto. */}
           <textarea

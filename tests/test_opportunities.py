@@ -317,3 +317,15 @@ def test_financial_term_is_accepted_without_selecting_annualization_formula(
     assert annualized_at_6_months != annualized_at_12_months
     # Annualized ROI is intentionally not asserted: the requirements do not
     # choose between simple and compound annualization.
+
+
+def test_lead_with_property_without_prices_can_be_converted(client):
+    """A property created with its lead may not have prices yet: converting it must not fail."""
+    _create_property(client, asking_price=None, vvr=None)
+
+    response = client.post(f"{BASE}/", json={"lead_id": 900})
+
+    assert response.status_code == HTTPStatus.CREATED, response.get_json()
+    finance = client.get(f"{BASE}/{response.get_json()['id']}/finance").get_json()["data"]
+    assert finance["purchase_price"] is None
+    assert finance["expected_sale_price"] is None
