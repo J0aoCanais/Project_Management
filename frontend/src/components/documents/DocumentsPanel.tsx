@@ -53,44 +53,47 @@ function DocumentsPanel({ owner, title = "Documentos", notice }: Props) {
   };
 
   return (
-    <Panel className="overflow-hidden">
-      {notice && (
-        <div className="p-2.5 pb-0">
-          <Notice>{notice}</Notice>
-        </div>
-      )}
-      {documents.data && <DocumentWarnings kind={owner.kind} documents={documents.data} />}
-      <div className="flex flex-col gap-2 border-b border-line px-3.5 py-3 min-[721px]:flex-row min-[721px]:items-end">
-        <strong className="text-xs min-[721px]:mr-auto min-[721px]:self-center">{title}</strong>
-        <FormField label="Tipo de documento" className="min-[721px]:w-48">
-          <Select value={type} onChange={setType} options={types} />
-        </FormField>
-        {photo && (
-          <FormField label="Fase da fotografia" className="min-[721px]:w-36">
-            <Select value={photoStage} onChange={setPhotoStage} options={[...PHOTO_STAGES]} placeholder="Escolher…" />
-          </FormField>
+    // Os documentos ainda usam dados de teste: os botões deste bloco mostram o aviso (BackendNotice).
+    <div data-simulated="Documentos">
+      <Panel className="overflow-hidden">
+        {notice && (
+          <div className="p-2.5 pb-0">
+            <Notice>{notice}</Notice>
+          </div>
         )}
-        <FormField label="Validade (opcional)" className="min-[721px]:w-40">
-          <input type="date" className={inputClasses} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
-        </FormField>
-        <FileUploadButton label={upload.isPending ? "A carregar…" : "Carregar documentos"} multiple onFiles={handleFiles} />
-      </div>
-      {error && (
-        <div role="alert" className="p-2.5">
-          <Notice tone="warning">{error}</Notice>
+        {documents.data && <DocumentWarnings kind={owner.kind} documents={documents.data} />}
+        <div className="flex flex-col gap-2 border-b border-line px-3.5 py-3 min-[721px]:flex-row min-[721px]:items-end">
+          <strong className="text-xs min-[721px]:mr-auto min-[721px]:self-center">{title}</strong>
+          <FormField label="Tipo de documento" className="min-[721px]:w-48">
+            <Select value={type} onChange={setType} options={types} />
+          </FormField>
+          {photo && (
+            <FormField label="Fase da fotografia" className="min-[721px]:w-36">
+              <Select value={photoStage} onChange={setPhotoStage} options={[...PHOTO_STAGES]} placeholder="Escolher…" />
+            </FormField>
+          )}
+          <FormField label="Validade (opcional)" className="min-[721px]:w-40">
+            <input type="date" className={inputClasses} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+          </FormField>
+          <FileUploadButton label={upload.isPending ? "A carregar…" : "Carregar documentos"} multiple onFiles={handleFiles} />
         </div>
-      )}
-      {documents.isPending ? (
-        <LoadingState />
-      ) : documents.isError ? (
-        <ErrorState onRetry={() => void documents.refetch()} />
-      ) : documents.data.length ? (
-        <DocumentsTable documents={documents.data} onDelete={setDeleting} />
-      ) : (
-        <EmptyState message="Ainda não há documentos." />
-      )}
-      {deleting && <DeleteDocumentDialog document={deleting} onClose={() => setDeleting(null)} />}
-    </Panel>
+        {error && (
+          <div role="alert" className="p-2.5">
+            <Notice tone="warning">{error}</Notice>
+          </div>
+        )}
+        {documents.isPending ? (
+          <LoadingState />
+        ) : documents.isError ? (
+          <ErrorState onRetry={() => void documents.refetch()} />
+        ) : documents.data.length ? (
+          <DocumentsTable documents={documents.data} onDelete={setDeleting} />
+        ) : (
+          <EmptyState message="Ainda não há documentos." />
+        )}
+        {deleting && <DeleteDocumentDialog document={deleting} onClose={() => setDeleting(null)} />}
+      </Panel>
+    </div>
   );
 }
 

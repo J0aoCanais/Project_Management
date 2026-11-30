@@ -4,12 +4,11 @@
 // A lógica que simula o servidor está em api/fixtures/*Store.ts (também a remover).
 
 import { calcFinance } from "./lib/finance";
+import { RELATION_STATUSES } from "./lib/investorRules";
 import { OPERATION_PHASES, OPPORTUNITY_PHASES } from "./lib/phases";
 import type { DashboardSummary } from "./api/dashboardApi";
 import type { DocumentOwner, DocumentOwnerKind, DocumentRecord } from "./api/documentsApi";
 import type { MovementInput } from "./api/financeApi";
-import type { PropertyDetail } from "./api/propertiesApi";
-import type { Lead, LeadContactEntry } from "./api/leadsApi";
 import type { InvestorRecord } from "./api/investorsApi";
 import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api/opportunitiesApi";
 import type { OperationDetail } from "./api/operationsApi";
@@ -103,10 +102,25 @@ export const dashboardFixture: DashboardSummary = {
   ],
 };
 
-// ---- Leads ----
+// ---- Dados de exemplo de definições ----
 
-// TODO: trocar pelo endpoint quando existir.
 export const leadSources = ["Anúncio", "Indicação", "Site", "Idealista", "Redes sociais"];
+export const leadImportColumns = [
+  "Nome",
+  "Email",
+  "Telemóvel",
+  "Tipo de contacto",
+  "Origem",
+  "Consultor",
+  "Tipo de imóvel",
+  "Motivo de venda",
+  "Zona",
+  "É proprietário?",
+  "Tipologia",
+  "Distrito",
+  "Morada",
+  "Mensagem",
+];
 
 // TODO: trocar pelo endpoint quando existir (definições).
 export const administratorRole = "Administrador";
@@ -146,33 +160,9 @@ export const movementCategoriesFixture: MovementCategory[] = [
   { id: 7, name: "Investimento", direction: "Entrada" },
   { id: 8, name: "Impostos", direction: "Saída" },
   { id: 9, name: "Financiamento bancário", direction: "Entrada" },
-];
-
-export const leads: Lead[] = [
-  { id: 1, contactName: "Marta Ribeiro", phone: "912 345 678", referredBy: "Casa Certa", zone: "Baixa", source: "Anúncio", status: "Nova", message: "Proprietária pretende vender apartamento T2 na Baixa de Coimbra.", createdAt: "2026-11-03T09:00:00.000Z" },
-  { id: 2, contactName: "João Noronha", phone: "934 102 889", referredBy: "Particular", zone: "Celas", source: "Indicação", status: "Contactada", message: "Procura uma solução de investimento.", createdAt: "2026-11-02T10:30:00.000Z" },
-  { id: 3, contactName: "Carla Mendes", phone: "966 334 120", referredBy: "Habita", zone: "Solum", source: "Site", status: "Qualificada", message: "Tem documentação pronta para análise.", createdAt: "2026-11-01T14:15:00.000Z" },
-  { id: 4, contactName: "Rui Valente", phone: "918 422 301", referredBy: "Porta 21", zone: "Alta", source: "Idealista", status: "Convertida", createdAt: "2026-10-30T11:00:00.000Z" },
-  { id: 5, contactName: "Sofia Matos", phone: "925 781 442", referredBy: "Particular", zone: "Santa Clara", source: "Redes sociais", status: "Descartada", discardReason: "Fora dos critérios de investimento", createdAt: "2026-10-28T16:45:00.000Z" },
-];
-
-export const leadContacts: Record<number, LeadContactEntry[]> = {
-  1: [
-    { id: 1, date: "2026-11-04T10:00:00.000Z", channel: "Telefone", owner: "Rodrigo Mendes", result: "Atendeu", note: "Visita marcada para 18/11/2026" },
-    { id: 2, date: "2026-11-03T15:00:00.000Z", channel: "Email", owner: "Rodrigo Mendes", result: "Enviado", note: "Pedido de documentação" },
-  ],
-};
-
-/** Contactos existentes que se podem escolher em "Nova lead". */
-export const leadContactOptions = ["Ana Lourenço", "Rodrigo Mendes", "Joana Costa"];
-
-/** Linhas mostradas ao carregar um .xlsx na importação, que ainda não é lido a sério. */
-export const leadImportSample: string[][] = [
-  ["Marta Ribeiro", "Casa Certa", "Baixa", "912 345 678", "Anúncio", "Nova", "03/11/2026"],
-  ["João Noronha", "Particular", "Celas", "934 102 889", "Indicação", "Nova", "03/11/2026"],
-  ["Carla Mendes", "Habita", "Solum", "966 334 120", "Site", "Nova", "03/11/2026"],
-  ["Rui Valente", "Porta 21", "Alta", "918 422 301", "Idealista", "Nova", "03/11/2026"],
-  ["Sofia Matos", "Particular", "Santa Clara", "925 781 442", "Redes sociais", "Nova", "03/11/2026"],
+  // Impostos calculados pela estrutura do investidor (lib/taxRules.ts).
+  { id: 10, name: "IRC", direction: "Saída" },
+  { id: 11, name: "IRS (retenção)", direction: "Saída" },
 ];
 
 // ---- Oportunidades ----
@@ -198,6 +188,8 @@ export function defaultFinance(askingPrice: number, vvr: number, estimatedProfit
     commissionPercent: 5,
     commissionVatPercent: 23,
     termMonths: 12,
+    investorSharePercent: 0,
+    investorProfile: "Particular",
   };
   if (estimatedProfit === undefined) return base;
   const { margin } = calcFinance(base, []);
@@ -248,6 +240,7 @@ const baixaDeCoimbra: OpportunityDetail = {
   daysInPhase: 2,
   owner: rodrigo,
   contactName: "Marta Ribeiro",
+  notes: "Imóvel com boa luz natural e excelente localização. Necessita renovação integral de cozinha, instalações sanitárias e rede elétrica.",
   updatedAt: daysAgo(0),
   property: {
     id: 1042,
@@ -273,6 +266,8 @@ const baixaDeCoimbra: OpportunityDetail = {
     commissionPercent: 5,
     commissionVatPercent: 23,
     termMonths: 10,
+    investorSharePercent: 60,
+    investorProfile: "Empresa - CAEP inferior a um ano",
   },
   extraCosts: [
     { id: "extra-1", label: "Licenças e projeto", value: 3500 },
@@ -319,8 +314,8 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Baixa",
     typology: "T2",
     realPurchasePrice: 128000,
-    advertisedPrice: 239000,
-    expectedMargin: 111000,
+    expectedPrice: 239000,
+    expectedMargin: 89910,
     phaseIndex: 2,
     daysInPhase: 8,
     owner: { name: "Rodrigo Mendes" },
@@ -339,8 +334,8 @@ export const operationsFixture: OperationDetail[] = [
     ],
     constructionWorks: [{ id: 1, code: "OB-2026-003", name: "Renovação integral", status: "Em curso", startDate: "2026-11-03", endDate: "2026-11-30", budget: 45800, spent: 31970 }],
     investments: [
-      { investorId: 1, investor: "Ana Lourenço", amount: 80000, sharePercent: 46.4, returnType: "Retorno fixo", rate: 8 },
-      { investorId: 2, investor: "Manuel Gouveia", amount: 52000, sharePercent: 30.2, returnType: "Participação", rate: 25 },
+      { investorId: 1, investor: "Ana Lourenço", amount: 80000, sharePercent: 46.4, returnType: "Juro fixo", rate: 8 },
+      { investorId: 2, investor: "Manuel Gouveia", amount: 52000, sharePercent: 30.2, returnType: "Participação nos lucros", rate: 25 },
     ],
   },
   {
@@ -350,8 +345,8 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Solum",
     typology: "T1",
     realPurchasePrice: 115000,
-    advertisedPrice: 158500,
-    expectedMargin: 43500,
+    expectedPrice: 158500,
+    expectedMargin: 35235,
     phaseIndex: 0,
     daysInPhase: 4,
     owner: { name: "Sofia Lima" },
@@ -370,9 +365,9 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Santa Clara",
     typology: "T3",
     realPurchasePrice: 274000,
-    advertisedPrice: 342800,
+    expectedPrice: 342800,
     finalSalePrice: 342800,
-    expectedMargin: 68800,
+    expectedMargin: 55728,
     phaseIndex: 5,
     daysInPhase: 2,
     owner: { name: "Rodrigo Mendes" },
@@ -392,9 +387,9 @@ export const operationsFixture: OperationDetail[] = [
     zone: "Olivais",
     typology: "T2",
     realPurchasePrice: 198000,
-    advertisedPrice: 248000,
+    expectedPrice: 248000,
     finalSalePrice: 248000,
-    expectedMargin: 50000,
+    expectedMargin: 40500,
     phaseIndex: 6,
     daysInPhase: 1,
     owner: { name: "Sofia Lima" },
@@ -409,14 +404,9 @@ export const operationsFixture: OperationDetail[] = [
   },
 ];
 
-export const opportunityOptionsFixture: OpportunityOptions = {
+export const opportunityOptionsFixture: Omit<OpportunityOptions, "leads"> = {
   zones: zoneOptions,
   managers: [rodrigo.name, sofia.name],
-  leads: [
-    { id: 1, name: "Marta Ribeiro" },
-    { id: 2, name: "João Noronha" },
-    { id: 3, name: "Carla Mendes" },
-  ],
 };
 
 // ---- Listas e valores fixos da interface ----
@@ -445,16 +435,16 @@ export const consentChannelOptions = ["Formulário do website", "Email", "Telefo
 
 /** Linhas mostradas ao carregar um .xlsx na importação de contactos, que ainda não é lido a sério. */
 export const contactImportSample: string[][] = [
-  ["Rita Carvalho", "Carvalho & Filhos", "rita.carvalho@exemplo.pt", "913 220 118", "Celas"],
-  ["Jorge Pinto", "", "jorge.pinto@exemplo.pt", "926 401 733", "Solum"],
-  ["Marta Ribeiro", "Casa Certa", "marta.ribeiro@exemplo.pt", "912 345 678", "Baixa"],
+  ["Rita Carvalho", "Proprietário", "Carvalho & Filhos", "rita.carvalho@exemplo.pt", "913 220 118", "Celas"],
+  ["Jorge Pinto", "Proprietário", "", "jorge.pinto@exemplo.pt", "926 401 733", "Solum"],
+  ["Marta Ribeiro", "Mediador", "Casa Certa", "marta.ribeiro@exemplo.pt", "912 345 678", "Baixa"],
 ];
 
 // ---- Investidores ----
 
 // TODO: trocar pelo endpoint (perfis de risco, estados da relação, tipos de retorno).
 export const riskProfileOptions = ["Conservador", "Moderado", "Agressivo"];
-export const relationStatusOptions = ["Ativo", "Prospeção", "Inativo"];
+export const relationStatusOptions: string[] = [...RELATION_STATUSES];
 export const returnTypeOptions = ["Juro fixo", "Participação nos lucros"];
 
 // TODO: trocar pelo endpoint das operações quando existir.
@@ -464,7 +454,7 @@ export const investmentOperationOptions = ["OP-2025-014", "OP-2026-001", "OP-202
 export const investorsFixture: InvestorRecord[] = [
   {
     id: 5, name: "Ana Lourenço", email: "ana.lourenco@exemplo.pt", phone: "912 830 445", company: "", zone: "Alta",
-    profile: { availableCapital: 180000, riskProfile: "Moderado", preferredZones: ["Alta", "Baixa"], minAmount: 50000, maxAmount: 120000, preferredTerms: "8 a 18 meses, retorno mínimo de 8%", relationStatus: "Ativo" },
+    profile: { availableCapital: 180000, riskProfile: "Moderado", preferredZones: ["Alta", "Baixa"], minAmount: 40000, maxAmount: 120000, preferredTerms: "8 a 18 meses, retorno mínimo de 8%", relationStatus: "Ativo", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "Prefere receber os relatórios por email." },
     investments: [
       { id: 1, operationCode: "OP-2026-001", committedValue: 80000, participationPercent: 46.4, returnType: "Juro fixo", returnRate: 8, agreementDate: "2026-11-08" },
       { id: 2, operationCode: "OP-2025-014", committedValue: 65000, participationPercent: 26.2, returnType: "Juro fixo", returnRate: 8, agreementDate: "2025-06-12" },
@@ -472,17 +462,22 @@ export const investorsFixture: InvestorRecord[] = [
   },
   {
     id: 6, name: "Manuel Gouveia", email: "manuel.gouveia@exemplo.pt", phone: "934 112 887", company: "Gouveia Capital", zone: "Celas",
-    profile: { availableCapital: 250000, riskProfile: "Agressivo", preferredZones: ["Celas", "Solum"], minAmount: 40000, maxAmount: 150000, preferredTerms: "Até 24 meses", relationStatus: "Ativo" },
+    profile: { availableCapital: 250000, riskProfile: "Agressivo", preferredZones: ["Celas", "Solum"], minAmount: 50000, maxAmount: 200000, preferredTerms: "Até 24 meses", relationStatus: "Ativo", investorKind: "Empresa", caepTerm: "Mais de 1 ano", notes: "" },
     investments: [{ id: 3, operationCode: "OP-2026-001", committedValue: 52000, participationPercent: 30.2, returnType: "Participação nos lucros", returnRate: 25, agreementDate: "2026-11-09" }],
   },
   {
     id: 7, name: "Teresa Faria", email: "teresa.faria@exemplo.pt", phone: "961 309 210", company: "", zone: "Baixa",
-    profile: { availableCapital: 95000, riskProfile: "Conservador", preferredZones: ["Baixa"], minAmount: 20000, maxAmount: 60000, preferredTerms: "Juro fixo, até 12 meses", relationStatus: "Prospeção" },
+    profile: { availableCapital: 95000, riskProfile: "Conservador", preferredZones: ["Baixa"], minAmount: 20000, maxAmount: 60000, preferredTerms: "Juro fixo, até 12 meses", relationStatus: "Qualificado", investorKind: "Empresa", caepTerm: "Menos de 1 ano", notes: "" },
     investments: [],
   },
   {
     id: 8, name: "Pedro Alvim", email: "pedro.alvim@exemplo.pt", phone: "922 874 601", company: "", zone: "Solum",
-    profile: { availableCapital: 120000, riskProfile: "Moderado", preferredZones: ["Solum", "Santa Clara"], minAmount: 30000, maxAmount: 90000, preferredTerms: "", relationStatus: "Inativo" },
+    profile: { availableCapital: 120000, riskProfile: "Moderado", preferredZones: ["Solum", "Santa Clara"], minAmount: 30000, maxAmount: 100000, preferredTerms: "", relationStatus: "Inativo", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "" },
+    investments: [],
+  },
+  {
+    id: 9, name: "Sofia Matos", email: "sofia.matos@exemplo.pt", phone: "917 552 038", company: "", zone: "Celas",
+    profile: { availableCapital: 70000, riskProfile: "Conservador", preferredZones: ["Celas"], minAmount: 15000, maxAmount: 50000, preferredTerms: "", relationStatus: "Por contactar", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "Indicada pela Ana Lourenço." },
     investments: [],
   },
 ];
@@ -498,10 +493,40 @@ function dayFromToday(offset: number): string {
 // ---- Imóveis ----
 
 // TODO: trocar pelo endpoint (tipos de imóvel).
-export const propertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Loja", "Terreno"];
+export const propertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Outro", "Loja", "Terreno"];
+export const leadPropertyTypeOptions = ["Apartamento", "Moradia", "Prédio", "Outro"];
+export const saleMotiveOptions = [
+  "Divórcio ou separação",
+  "Herança",
+  "Dificuldades financeiras",
+  "Emigração ou mudança",
+  "Obras necessárias",
+  "Outra",
+];
+export const districtOptions = ["Lisboa", "Setúbal", "Outro"];
+export const contactOwnsOptions = ["Sim", "Não"];
 
-// TODO: trocar pelo endpoint quando existir. A margem estimada e as ligações são calculadas pelo servidor simulado.
-export const propertiesFixture: Omit<PropertyDetail, "estimatedProfit" | "related">[] = [
+/** Imóvel dos módulos que ainda são simulados (oportunidades, documentos). A página Imóveis já usa o backend. */
+export interface FixtureProperty {
+  id: number;
+  code: string;
+  address: string;
+  zone: string;
+  typology: string;
+  propertyType: string;
+  areaM2: number;
+  askingPrice: number;
+  vvr: number;
+  visitDate?: string;
+  constructionYear?: number;
+  condition?: string;
+  energyCertificate?: string;
+  sourceUrl?: string;
+  notes?: string;
+}
+
+// TODO: remover quando as oportunidades e os documentos usarem o backend; só servem de id e rótulo.
+export const propertiesFixture: FixtureProperty[] = [
   { id: 1042, code: "IM-1042", address: "Rua da Sofia, 82, 2.º Dto., Coimbra", zone: "Baixa", typology: "T2", propertyType: "Apartamento", areaM2: 86, askingPrice: 128000, vvr: 215000, visitDate: dayFromToday(2), constructionYear: 1978, condition: "A renovar", energyCertificate: "C", sourceUrl: "https://www.exemplo.pt/anuncios/im-1042", notes: "Boa luz natural. Necessita renovação integral de cozinha, casas de banho e rede elétrica." },
   { id: 1029, code: "IM-1029", address: "Rua da Alta, 14, Coimbra", zone: "Alta", typology: "T2", propertyType: "Apartamento", areaM2: 91, askingPrice: 285000, vvr: 410000, constructionYear: 1962, condition: "A renovar" },
   { id: 1038, code: "IM-1038", address: "Rua do Brasil, 120, Celas", zone: "Celas", typology: "T3", propertyType: "Apartamento", areaM2: 124, askingPrice: 220000, vvr: 345000, visitDate: dayFromToday(-5), constructionYear: 1985, condition: "Habitável" },
@@ -625,9 +650,9 @@ export const worksFixture: WorkDetail[] = [
     id: 1,
     name: "Obra Baixa",
     state: "Atrasada",
-    plannedStartDate: "2026-08-01",
-    plannedEndDate: "2026-11-01",
-    realStartDate: "2026-08-10",
+    plannedStartDate: dayFromToday(-120),
+    plannedEndDate: dayFromToday(-28),
+    realStartDate: dayFromToday(-111),
     operationId: 100,
     operationCode: "OP-2026-001",
     operationName: "Baixa de Coimbra",
@@ -649,6 +674,10 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 8500,
         invoicedValue: 8500,
         paidValue: 8500,
+        plannedStartDate: dayFromToday(-120),
+        plannedEndDate: dayFromToday(-90),
+        realStartDate: dayFromToday(-111),
+        realEndDate: dayFromToday(-78),
       },
       {
         id: 2,
@@ -660,6 +689,10 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 5000,
         invoicedValue: 4000,
         paidValue: 3000,
+        plannedStartDate: dayFromToday(-89),
+        plannedEndDate: dayFromToday(-60),
+        realStartDate: dayFromToday(-80),
+        realEndDate: dayFromToday(-40),
       },
       {
         id: 3,
@@ -671,6 +704,9 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 6000,
         invoicedValue: 5000,
         paidValue: 4500,
+        plannedStartDate: dayFromToday(-75),
+        plannedEndDate: dayFromToday(-45),
+        realStartDate: dayFromToday(-65),
       },
       {
         id: 4,
@@ -682,6 +718,9 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 4000,
         invoicedValue: 3500,
         paidValue: 3500,
+        plannedStartDate: dayFromToday(-59),
+        plannedEndDate: dayFromToday(-35),
+        realStartDate: dayFromToday(-40),
       },
       {
         id: 5,
@@ -693,6 +732,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 1000,
         invoicedValue: 0,
         paidValue: 0,
+        plannedStartDate: dayFromToday(-45),
+        plannedEndDate: dayFromToday(-28),
       },
     ],
   },
@@ -700,9 +741,9 @@ export const worksFixture: WorkDetail[] = [
     id: 2,
     name: "Obra Solum - Renovações",
     state: "Em curso",
-    plannedStartDate: "2026-10-01",
-    plannedEndDate: "2027-01-31",
-    realStartDate: "2026-10-05",
+    plannedStartDate: dayFromToday(-59),
+    plannedEndDate: dayFromToday(63),
+    realStartDate: dayFromToday(-55),
     operationId: 101,
     operationCode: "OP-2026-002",
     operationName: "Solum",
@@ -724,6 +765,10 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 4800,
         invoicedValue: 4800,
         paidValue: 4800,
+        plannedStartDate: dayFromToday(-59),
+        plannedEndDate: dayFromToday(-29),
+        realStartDate: dayFromToday(-55),
+        realEndDate: dayFromToday(-30),
       },
       {
         id: 7,
@@ -735,6 +780,9 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 3000,
         invoicedValue: 2000,
         paidValue: 2000,
+        plannedStartDate: dayFromToday(-28),
+        plannedEndDate: dayFromToday(16),
+        realStartDate: dayFromToday(-26),
       },
       {
         id: 8,
@@ -746,6 +794,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 1500,
         invoicedValue: 1000,
         paidValue: 1000,
+        plannedStartDate: dayFromToday(16),
+        plannedEndDate: dayFromToday(63),
       },
     ],
   },
@@ -753,8 +803,8 @@ export const worksFixture: WorkDetail[] = [
     id: 3,
     name: "Obra Santa Clara - Moradia",
     state: "Planeada",
-    plannedStartDate: "2026-12-01",
-    plannedEndDate: "2027-04-30",
+    plannedStartDate: dayFromToday(2),
+    plannedEndDate: dayFromToday(152),
     operationId: 102,
     operationCode: "OP-2026-003",
     operationName: "Santa Clara",
@@ -776,6 +826,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 0,
         invoicedValue: 0,
         paidValue: 0,
+        plannedStartDate: dayFromToday(2),
+        plannedEndDate: dayFromToday(63),
       },
       {
         id: 10,
@@ -794,10 +846,10 @@ export const worksFixture: WorkDetail[] = [
     id: 4,
     name: "Obra Olivais - Remodelação T1",
     state: "Concluída",
-    plannedStartDate: "2026-03-01",
-    plannedEndDate: "2026-06-30",
-    realStartDate: "2026-03-05",
-    realEndDate: "2026-06-25",
+    plannedStartDate: dayFromToday(-273),
+    plannedEndDate: dayFromToday(-152),
+    realStartDate: dayFromToday(-269),
+    realEndDate: dayFromToday(-157),
     operationId: 103,
     operationCode: "OP-2025-014",
     operationName: "Olivais",
@@ -819,6 +871,10 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 7800,
         invoicedValue: 7800,
         paidValue: 7800,
+        plannedStartDate: dayFromToday(-198),
+        plannedEndDate: dayFromToday(-152),
+        realStartDate: dayFromToday(-193),
+        realEndDate: dayFromToday(-157),
       },
       {
         id: 12,
@@ -830,6 +886,10 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 9200,
         invoicedValue: 9200,
         paidValue: 9200,
+        plannedStartDate: dayFromToday(-273),
+        plannedEndDate: dayFromToday(-198),
+        realStartDate: dayFromToday(-269),
+        realEndDate: dayFromToday(-195),
       },
     ],
   },

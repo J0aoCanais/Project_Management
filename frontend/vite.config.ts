@@ -20,6 +20,8 @@ export default defineConfig(({ command, mode }) => {
       host: true,                      // listen on 0.0.0.0 so Docker can publish the port
       port: 5173,
       strictPort: true,
+      // Link público de demonstração (túnel gratuito da Cloudflare): o Vite só aceita estes hosts além do localhost.
+      allowedHosts: [".trycloudflare.com"],
       watch: { usePolling: true },     // file events don't cross Windows bind mounts
       proxy: {
         // O browser só fala com :5173. A API, o logout e o token CSRF vão para o Flask

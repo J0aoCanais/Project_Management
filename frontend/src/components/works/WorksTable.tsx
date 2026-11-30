@@ -2,23 +2,16 @@ import { useMemo } from "react";
 
 import type { WorkCard } from "../../api/worksApi";
 import { formatIsoDate, formatMoney } from "../../lib/format";
-import type { WorkState } from "../../lib/workRules";
-import Pill, { type PillTone } from "../ui/Pill";
-import StackedTrack from "../ui/StackedTrack";
+import Pill from "../ui/Pill";
 import Table, { type TableColumn } from "../ui/Table";
+import PlanningBar from "./PlanningBar";
+import { WORK_STATE_TONES } from "./workStateTones";
 
 interface Props {
   works: WorkCard[];
   onRowClick?: (work: WorkCard) => void;
   hideOperationColumn?: boolean;
 }
-
-const stateTones: Record<WorkState, PillTone> = {
-  Planeada: "neutral",
-  "Em curso": "amber",
-  Concluída: "green",
-  Atrasada: "red",
-};
 
 function WorksTable({ works, onRowClick, hideOperationColumn = false }: Props) {
   const columns = useMemo<TableColumn<WorkCard>[]>(() => {
@@ -42,7 +35,7 @@ function WorksTable({ works, onRowClick, hideOperationColumn = false }: Props) {
       {
         key: "state",
         header: "Estado",
-        render: (work) => <Pill tone={stateTones[work.state]}>{work.state}</Pill>,
+        render: (work) => <Pill tone={WORK_STATE_TONES[work.state]}>{work.state}</Pill>,
       },
       {
         key: "plannedStart",
@@ -61,24 +54,10 @@ function WorksTable({ works, onRowClick, hideOperationColumn = false }: Props) {
         render: (work) => <span className="tabular-nums font-semibold">{formatMoney(work.totalBudget)}</span>,
       },
       {
-        key: "executed",
-        header: "Executado",
+        key: "planning",
+        header: "Prazo · executado",
         align: "right",
-        render: (work) => {
-          const base = work.totalContracted > 0 ? work.totalContracted : work.totalBudget;
-          const remaining = Math.max(0, base - work.totalExecuted);
-          return (
-            <div className="flex justify-end">
-              <StackedTrack
-                compact
-                segments={[
-                  { label: "Executado", value: work.totalExecuted, tone: "main" },
-                  { label: "Restante", value: remaining, tone: "light" },
-                ]}
-              />
-            </div>
-          );
-        },
+        render: (work) => <PlanningBar work={work} compact />,
       },
     );
 

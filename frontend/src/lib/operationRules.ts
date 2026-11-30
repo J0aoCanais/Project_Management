@@ -15,7 +15,7 @@ export function operationErrors(input: NewOperation): OperationFieldErrors {
   if (!input.buyerName.trim()) errors.buyerName = "Indique o contacto comprador.";
   else if (input.buyerName.trim().length > OPERATION_TEXT_LIMITS.buyerName) errors.buyerName = `Máximo de ${OPERATION_TEXT_LIMITS.buyerName} caracteres.`;
   if (!fitsRule(input.realPurchasePrice, MONEY) || input.realPurchasePrice <= 0) errors.realPurchasePrice = "Indique um preço de compra válido.";
-  if (!fitsRule(input.advertisedPrice, MONEY) || input.advertisedPrice <= 0) errors.advertisedPrice = "Indique um preço anunciado válido.";
+  if (!fitsRule(input.expectedPrice, MONEY) || input.expectedPrice <= 0) errors.expectedPrice = "Indique um preço previsto válido.";
   return errors;
 }
 

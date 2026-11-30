@@ -10,36 +10,30 @@ import EmptyState from "../components/ui/EmptyState";
 import EntityHeader from "../components/ui/EntityHeader";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
-import Pill, { type PillTone } from "../components/ui/Pill";
+import Pill from "../components/ui/Pill";
 import Tabs from "../components/ui/Tabs";
 import BudgetTable from "../components/works/BudgetTable";
+import PlanningBar from "../components/works/PlanningBar";
+import WorkPlanning from "../components/works/WorkPlanning";
 import WorkActions from "../components/works/WorkActions";
 import WorkForm from "../components/works/WorkForm";
 import WorkSummary from "../components/works/WorkSummary";
+import { WORK_STATE_TONES } from "../components/works/workStateTones";
 import {
   useMarkWorkCompleted,
   useUpdateWork,
   useWork,
 } from "../hooks/useWorks";
-import {
-  type WorkFormValues,
-  type WorkState,
-} from "../lib/workRules";
+import type { WorkFormValues } from "../lib/workRules";
 
 const tabs = [
   { value: "resumo", label: "Resumo" },
   { value: "orcamento", label: "Orçamento" },
+  { value: "planeamento", label: "Planeamento" },
   { value: "documentos", label: "Documentos" },
 ] as const;
 
 type TabValue = (typeof tabs)[number]["value"];
-
-const stateTones: Record<WorkState, PillTone> = {
-  Planeada: "neutral",
-  "Em curso": "amber",
-  Concluída: "green",
-  Atrasada: "red",
-};
 
 const EDIT_FORM_ID = "edit-work-form";
 
@@ -113,7 +107,7 @@ function WorkDetailPage() {
         backTo={backTo}
         meta={
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Pill tone={stateTones[work.state]}>{work.state}</Pill>
+            <Pill tone={WORK_STATE_TONES[work.state]}>{work.state}</Pill>
             <span className="text-muted">·</span>
             <Link to={`/operacoes/${work.operationId}`} className="text-brand hover:underline">
               {work.operationCode} · {work.operationName}
@@ -130,11 +124,16 @@ function WorkDetailPage() {
         }
       />
 
+      <div className="mb-3 max-w-[560px]">
+        <PlanningBar work={work} />
+      </div>
+
       <Tabs label="Secções da obra" tabs={[...tabs]} value={tab} onChange={handleTabChange} />
 
       <div role="tabpanel">
         {tab === "resumo" && <WorkSummary work={work} />}
         {tab === "orcamento" && <BudgetTable work={work} />}
+        {tab === "planeamento" && <WorkPlanning work={work} />}
         {tab === "documentos" && (
           <DocumentsPanel
             owner={{ kind: "work", id: work.id }}

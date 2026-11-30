@@ -229,12 +229,11 @@ class Contact(Base):
         back_populates="contact", uselist=False
     )
     audit_logs: Mapped[List["AuditLog"]] = relationship(back_populates="contact")
-    # Lead has two FKs to contact (contact_id and contact_id1)
     leads: Mapped[List["Lead"]] = relationship(
         back_populates="contact", foreign_keys="Lead.contact_id"
     )
-    leads1: Mapped[List["Lead"]] = relationship(
-        back_populates="contact1", foreign_keys="Lead.contact_id1"
+    consulted_leads: Mapped[List["Lead"]] = relationship(
+        back_populates="consultant", foreign_keys="Lead.consultant_id"
     )
     roles: Mapped[List["Role"]] = relationship(
         secondary=contact_role, back_populates="contacts"
@@ -425,16 +424,16 @@ class Lead(Base):
     contact_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("contact.id"), nullable=False
     )
-    contact_id1: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("contact.id"), nullable=True
+    consultant_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("contact.id", ondelete="SET NULL"), nullable=True
     )
 
     lead_source: Mapped["LeadSource"] = relationship(back_populates="leads")
     contact: Mapped["Contact"] = relationship(
         back_populates="leads", foreign_keys=[contact_id]
     )
-    contact1: Mapped["Contact"] = relationship(
-        back_populates="leads1", foreign_keys=[contact_id1]
+    consultant: Mapped[Optional["Contact"]] = relationship(
+        back_populates="consulted_leads", foreign_keys=[consultant_id]
     )
     tasks: Mapped[List["Task"]] = relationship(
         secondary=lead_task, back_populates="lead"
@@ -500,6 +499,10 @@ class Property(Base):
     predial_description: Mapped[Optional[str]] = mapped_column(Text)
     usage_license: Mapped[Optional[str]] = mapped_column(String(512))
     energy_certificate: Mapped[Optional[str]] = mapped_column(String(512)) 
+    # Respostas do formulário do site do cliente (todas opcionais).
+    district: Mapped[Optional[str]] = mapped_column(String(512))
+    listed_with_agency: Mapped[Optional[bool]] = mapped_column(Boolean)
+    advertised_online: Mapped[Optional[bool]] = mapped_column(Boolean)
 
     deleted_at: Mapped[Optional[DateTime]] = mapped_column(DateTime)
 

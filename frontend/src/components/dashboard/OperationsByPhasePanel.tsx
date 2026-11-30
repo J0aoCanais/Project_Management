@@ -25,7 +25,7 @@ function OperationsByPhasePanel({ operationsByPhase }: Props) {
         <div className="py-2">
           {operationsByPhase.map((group) => (
             <div key={group.phase}>
-              <div className="flex h-[27px] items-center justify-between border-y border-line bg-[#f0f2f1] px-3.5 text-[11px]">
+              <div className="flex h-[27px] items-center justify-between border-y border-line bg-surface px-3.5 text-[11px]">
                 <strong className="font-semibold text-ink">{group.phase}</strong>
                 <span className="tabular-nums text-muted">
                   Subtotal capital: {formatMoney(group.capitalSubtotal)}
@@ -36,7 +36,7 @@ function OperationsByPhasePanel({ operationsByPhase }: Props) {
                   <Link
                     key={op.id}
                     to={`/operacoes/${op.id}`}
-                    className="grid h-[34px] grid-cols-[90px_1fr_auto_14px] items-center gap-2 border-b border-[#edf0ef] px-3.5 text-xs transition-colors hover:bg-surface last:border-b-0"
+                    className="grid h-[34px] grid-cols-[90px_1fr_auto_14px] items-center gap-2 border-b border-track px-3.5 text-xs transition-colors hover:bg-surface last:border-b-0"
                   >
                     <b className="truncate font-semibold text-ink">{op.code}</b>
                     <span className="truncate text-muted">{op.zone}</span>

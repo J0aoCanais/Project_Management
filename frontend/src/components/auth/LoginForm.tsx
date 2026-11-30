@@ -50,7 +50,11 @@ function LoginForm({ onSuccess }: Props) {
       )}
       <FormField label="Email" error={showErrors ? errors.username : undefined}>
         <input
-          type="email"
+          // Texto e não "email": a conta de demonstração entra só com "admin".
+          type="text"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
           autoComplete="username"
           autoFocus
           maxLength={LOGIN_LIMITS.username}

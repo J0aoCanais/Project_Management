@@ -17,7 +17,7 @@ function AlertRow({ alert }: Props) {
   return (
     <Link
       to={alert.to}
-      className="grid h-9 grid-cols-[68px_90px_1fr_14px] items-center gap-2 border-b border-[#edf0ef] px-3.5 text-xs transition-colors hover:bg-surface last:border-b-0"
+      className="grid h-9 grid-cols-[68px_90px_1fr_14px] items-center gap-2 border-b border-track px-3.5 text-xs transition-colors hover:bg-surface last:border-b-0"
     >
       <time className="tabular-nums text-muted">{alert.date}</time>
       <b className="truncate font-semibold text-ink">{alert.record}</b>

@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { OTHER_TYPE, contactType, type ContactInput } from "../api/contactsApi";
+import { MIN_SEARCH_LENGTH, type ContactImportRow } from "../api/contactsApi";
 import ContactFilters, { type ContactFilterKey } from "../components/contacts/ContactFilters";
 import ContactsTable from "../components/contacts/ContactsTable";
 import NewContactDrawer from "../components/contacts/NewContactDrawer";
@@ -12,22 +12,27 @@ import ImportExcel, { type ImportConfig } from "../components/ui/ImportExcel";
 import LoadingState from "../components/ui/LoadingState";
 import Notice from "../components/ui/Notice";
 import PageHeading from "../components/ui/PageHeading";
+import Pagination from "../components/ui/Pagination";
 import Panel from "../components/ui/Panel";
-import { useContacts, useImportContacts } from "../hooks/useContacts";
+import { useContactSearch, useContacts, useImportContacts } from "../hooks/useContacts";
 import { emptyContactForm, formToContactInput } from "../lib/contactForm";
 import { sanitizePhone } from "../lib/leadRules";
-import { contactImportSample, zoneOptions } from "../temp";
+import { contactImportSample } from "../temp";
+
+/** Contactos por página, pedidos ao backend (per_page). */
+const PAGE_SIZE = 20;
 
 const importConfig: ImportConfig = {
   title: "Importar contactos",
   templateName: "template_contactos.csv",
-  columns: ["Nome", "Empresa", "Email", "Telemóvel", "Zona"],
+  columns: ["Nome", "Tipo", "Empresa", "Email", "Telemóvel", "Zona"],
   sample: contactImportSample,
 };
 
-function rowToInput([name = "", company = "", email = "", phone = "", zone = ""]: string[]): ContactInput {
-  const known = zoneOptions.find((option) => option.toLowerCase() === zone.trim().toLowerCase());
-  return formToContactInput({ ...emptyContactForm, type: OTHER_TYPE, name, company, email: email.trim(), phone: sanitizePhone(phone), zone: known ?? "" });
+/** O tipo é obrigatório e a zona tem de existir na tabela de zonas; as linhas que falham são ignoradas ao importar. */
+function rowToInput([name = "", type = "", company = "", email = "", phone = "", zone = ""]: string[]): ContactImportRow {
+  const { zoneId: _zoneId, ...input } = formToContactInput({ ...emptyContactForm, type: type.trim(), name, company, email: email.trim(), phone: sanitizePhone(phone) });
+  return { ...input, zoneName: zone };
 }
 
 function ContactsPage() {
@@ -35,28 +40,36 @@ function ContactsPage() {
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
-  const contactsQuery = useContacts();
   const importMutation = useImportContacts();
   const query = params.get("q") ?? "";
-  const zone = params.get("zona") ?? "";
   const type = params.get("tipo") ?? "";
+  const page = Math.max(1, Math.floor(Number(params.get("pagina")) || 1));
+  const contactsQuery = useContactSearch({ q: query, type, page, perPage: PAGE_SIZE });
+  // A lista completa só é lida ao importar, para avisar dos nomes repetidos.
+  const allContacts = useContacts(importing);
+  const hasFilters = query.trim().length >= MIN_SEARCH_LENGTH || Boolean(type);
 
-  const updateFilter = (key: ContactFilterKey, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
-  };
-
-  const filtered = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return (contactsQuery.data ?? []).filter(
-      (contact) =>
-        (!text || [contact.name, contact.company, contact.email, contact.phone].some((value) => value.toLowerCase().includes(text))) &&
-        (!zone || contact.zone === zone) &&
-        (!type || contactType(contact) === type),
+  // Parte do URL atual (não do render em que foi criada): a pesquisa só chega meio segundo depois de escrever.
+  const updateFilter = (key: ContactFilterKey, value: string) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        // Com outros filtros, a página onde se estava pode já não existir.
+        next.delete("pagina");
+        return next;
+      },
+      { replace: true },
     );
-  }, [contactsQuery.data, query, zone, type]);
+
+  const goToPage = (value: number) =>
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value > 1) next.set("pagina", String(value));
+      else next.delete("pagina");
+      return next;
+    });
 
   const search = params.toString() ? `?${params.toString()}` : "";
   const actions = (
@@ -71,15 +84,27 @@ function ContactsPage() {
   const renderContent = () => {
     if (contactsQuery.isPending) return <LoadingState />;
     if (contactsQuery.isError) return <ErrorState onRetry={() => void contactsQuery.refetch()} />;
-    if (!contactsQuery.data.length) return <EmptyState message="Ainda não há contactos. Crie o primeiro ou importe uma lista do Excel." />;
-    if (!filtered.length) return <EmptyState message="Nenhum contacto corresponde aos filtros." action={<Button onClick={() => setParams({})}>Limpar filtros</Button>} />;
-    return <ContactsTable contacts={filtered} onRowClick={(contact) => navigate(`/contactos/${contact.id}${search}`)} />;
+    const { contacts, total, pages } = contactsQuery.data;
+    // Página que já não existe (ex.: depois de apagar contactos): o backend devolve-a vazia.
+    if (!contacts.length && page > 1 && total > 0)
+      return <EmptyState message="Esta página já não tem contactos." action={<Button onClick={() => goToPage(pages)}>Ir para a última página</Button>} />;
+    if (!total && !hasFilters) return <EmptyState message="Ainda não há contactos. Crie o primeiro ou importe uma lista do Excel." />;
+    if (!total) return <EmptyState message="Nenhum contacto corresponde aos filtros." action={<Button onClick={() => setParams({})}>Limpar filtros</Button>} />;
+    return (
+      <>
+        {/* Enquanto a nova página chega, a anterior fica esbatida. */}
+        <div aria-busy={contactsQuery.isPlaceholderData} className={contactsQuery.isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <ContactsTable contacts={contacts} onRowClick={(contact) => navigate(`/contactos/${contact.id}${search}`)} />
+        </div>
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={goToPage} />
+      </>
+    );
   };
 
   return (
     <>
       <PageHeading title="Contactos" actions={actions} />
-      <ContactFilters query={query} zone={zone} type={type} onChange={updateFilter} />
+      <ContactFilters query={query} type={type} onChange={updateFilter} />
       {importMutation.isSuccess && (
         <div role="status" className="mb-2">
           <Notice>
@@ -98,7 +123,7 @@ function ContactsPage() {
       {importing && (
         <ImportExcel
           config={importConfig}
-          existingNames={(contactsQuery.data ?? []).map((contact) => contact.name)}
+          existingNames={(allContacts.data ?? []).map((contact) => contact.name)}
           onClose={() => setImporting(false)}
           onImport={(rows) => importMutation.mutate(rows.map(rowToInput))}
         />

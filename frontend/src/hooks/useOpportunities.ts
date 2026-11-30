@@ -10,9 +10,13 @@ import {
   moveOpportunityPhase,
   rejectOpportunity,
   saveOpportunityFinance,
+  updateOpportunity,
+  updateOpportunityNotes,
+  updatePhaseNote,
   type ExtraCost,
   type FinanceValues,
   type NewOpportunity,
+  type OpportunityChanges,
   type OpportunityCard,
   type OpportunityDetail,
 } from "../api/opportunitiesApi";
@@ -51,9 +55,29 @@ export function useCreateOpportunity() {
       Promise.all([
         storeDetail(client, detail),
         client.invalidateQueries({ queryKey: ["documentOwners", "opportunity"] }),
-        // O imóvel de onde foi criada passa a mostrá-la nas ligações.
+        // O imóvel de onde foi criada passa a mostrá-la nas ligações, e a lead fica Convertida.
         detail.property.id !== undefined && client.invalidateQueries({ queryKey: ["property", detail.property.id] }),
+        client.invalidateQueries({ queryKey: ["properties"] }),
+        client.invalidateQueries({ queryKey: ["leads"] }),
+        client.invalidateQueries({ queryKey: ["opportunityOptions"] }),
       ]),
+  });
+}
+
+export function useUpdateOpportunity(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (changes: OpportunityChanges) => updateOpportunity(id, changes),
+    onSuccess: (detail) => storeDetail(client, detail),
+  });
+}
+
+/** Edita as observações da oportunidade (Resumo). */
+export function useUpdateOpportunityNotes(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (notes: string) => updateOpportunityNotes(id, notes),
+    onSuccess: (detail) => storeDetail(client, detail),
   });
 }
 
@@ -67,7 +91,7 @@ export function useMoveOpportunityPhase() {
   };
 
   return useMutation({
-    mutationFn: ({ id, phaseIndex }: { id: number; phaseIndex: number }) => moveOpportunityPhase(id, phaseIndex),
+    mutationFn: ({ id, phaseIndex, note }: { id: number; phaseIndex: number; note?: string }) => moveOpportunityPhase(id, phaseIndex, note),
     onMutate: async ({ id, phaseIndex }) => {
       await Promise.all([client.cancelQueries({ queryKey: listKey }), client.cancelQueries({ queryKey: detailKey(id) })]);
       const previous =
@@ -84,6 +108,15 @@ export function useMoveOpportunityPhase() {
   });
 }
 
+/** Acrescenta ou edita a nota de uma linha do histórico de fases. */
+export function useUpdatePhaseNote(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ index, note }: { index: number; note: string }) => updatePhaseNote(id, index, note),
+    onSuccess: (detail) => storeDetail(client, detail),
+  });
+}
+
 export function useSaveFinance() {
   const client = useQueryClient();
   return useMutation({
@@ -97,7 +130,7 @@ export function useRejectOpportunity() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => rejectOpportunity(id, reason),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (detail) => Promise.all([storeDetail(client, detail), client.invalidateQueries({ queryKey: ["properties"] })]),
   });
 }
 

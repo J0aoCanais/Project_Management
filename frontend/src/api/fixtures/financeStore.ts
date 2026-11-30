@@ -21,7 +21,7 @@ function budgetUsed(itemId: number): number {
 function options(): MovementOptions {
   return {
     categories: movementCategoriesFixture,
-    operations: operationsFixture.map((item) => ({ id: item.id, label: `${item.code} · ${item.zone}` })),
+    operations: operationsFixture.map((item) => ({ id: item.id, label: `${item.code} · ${item.zone}`, margin: item.expectedMargin })),
     investments: investorsFixture.flatMap((investor) => investor.investments.map((item) => ({ id: item.id, label: `${investor.name} · ${item.operationCode}`, investorId: investor.id }))),
     // Os itens de orçamento são os das obras (tarefa 06).
     budgetItems: worksFixture.flatMap((work) =>

@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import type { BudgetItem } from "../../api/worksApi";
+import type { BudgetItem, NewBudgetItem } from "../../api/worksApi";
 import { useSaveBudgetItem } from "../../hooks/useWorks";
+import type { WorkPeriod } from "../../lib/workRules";
 import Button from "../ui/Button";
 import Drawer from "../ui/Drawer";
 import BudgetItemForm from "./BudgetItemForm";
@@ -9,18 +10,19 @@ import BudgetItemForm from "./BudgetItemForm";
 interface Props {
   workId: number;
   itemToEdit?: BudgetItem | null;
+  period?: WorkPeriod;
   onClose: () => void;
 }
 
 const FORM_ID = "budget-item-drawer-form";
 
-function NewBudgetItemDrawer({ workId, itemToEdit, onClose }: Props) {
+function NewBudgetItemDrawer({ workId, itemToEdit, period, onClose }: Props) {
   const save = useSaveBudgetItem(workId);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const isEditing = Boolean(itemToEdit);
 
-  const handleSubmit = (item: Omit<BudgetItem, "id"> & { id?: number }) => {
+  const handleSubmit = (item: NewBudgetItem) => {
     setServerError(null);
     save.mutate(item, {
       onSuccess: () => onClose(),
@@ -49,6 +51,7 @@ function NewBudgetItemDrawer({ workId, itemToEdit, onClose }: Props) {
         initialValues={itemToEdit ?? undefined}
         onSubmit={handleSubmit}
         serverError={serverError}
+        period={period}
       />
     </Drawer>
   );

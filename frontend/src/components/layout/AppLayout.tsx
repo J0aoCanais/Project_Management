@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 
+import BackendNotice from "./BackendNotice";
 import MobileNav from "./MobileNav";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
@@ -16,6 +17,7 @@ function AppLayout() {
         </section>
       </main>
       <MobileNav />
+      <BackendNotice />
     </div>
   );
 }

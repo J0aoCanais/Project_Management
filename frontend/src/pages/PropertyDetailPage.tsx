@@ -11,7 +11,7 @@ import EmptyState from "../components/ui/EmptyState";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
 import Tabs from "../components/ui/Tabs";
-import { useProperty } from "../hooks/useProperties";
+import { useProperty, usePropertyRelated } from "../hooks/useProperties";
 
 const tabs = [
   { value: "dados", label: "Dados" },
@@ -29,6 +29,7 @@ function PropertyDetailPage() {
   // Lido uma vez: mudar de separador substitui a entrada no histórico e perde o estado da navegação.
   const [backTo] = useState(() => `/imoveis${(location.state as { listSearch?: string } | null)?.listSearch ?? ""}`);
   const tab: TabValue = tabs.find((item) => item.value === params.get("tab"))?.value ?? "dados";
+  const related = usePropertyRelated(Number(id), tab === "ligacoes" && !!data);
 
   if (isPending) return <LoadingState />;
   if (error instanceof ApiError && error.status === 404) {
@@ -42,7 +43,8 @@ function PropertyDetailPage() {
       <Tabs label="Secções do imóvel" tabs={[...tabs]} value={tab} onChange={(value) => setParams({ tab: value }, { replace: true })} />
       <div role="tabpanel">
         {tab === "dados" && <PropertyFields property={data} />}
-        {tab === "ligacoes" && <PropertyRelated records={data.related} />}
+        {tab === "ligacoes" &&
+          (related.isPending ? <LoadingState /> : related.isError ? <ErrorState onRetry={() => void related.refetch()} /> : <PropertyRelated records={related.data} />)}
         {tab === "documentos" && <DocumentsPanel owner={{ kind: "property", id: data.id }} title="Documentos do imóvel" />}
       </div>
     </>

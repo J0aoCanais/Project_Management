@@ -1,12 +1,15 @@
 import { useState } from "react";
 
 import type { BudgetItem, WorkDetail } from "../../api/worksApi";
-import { formatMoney } from "../../lib/format";
+import { downloadBudgetTemplate } from "../../lib/budgetExcel";
+import { formatMoney, todayIso } from "../../lib/format";
+import { workPeriod } from "../../lib/workRules";
 import Button from "../ui/Button";
 import EmptyState from "../ui/EmptyState";
 import Icon from "../ui/Icon";
 import Panel from "../ui/Panel";
 import Table, { type TableColumn } from "../ui/Table";
+import BudgetImportDrawer from "./BudgetImportDrawer";
 import NewBudgetItemDrawer from "./NewBudgetItemDrawer";
 import { useDeleteBudgetItem } from "../../hooks/useWorks";
 
@@ -17,6 +20,7 @@ interface Props {
 function BudgetTable({ work }: Props) {
   const [editingItem, setEditingItem] = useState<BudgetItem | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const deleteMutation = useDeleteBudgetItem(work.id);
 
   const handleDelete = (e: React.MouseEvent, item: BudgetItem) => {
@@ -107,7 +111,13 @@ function BudgetTable({ work }: Props) {
           <h2 className="text-xs font-bold text-ink">Orçamento por categoria</h2>
           <p className="text-[11px] text-muted">Controlo de custos por empreiteiro e rúbrica da obra</p>
         </div>
-        <div className="min-[721px]:ml-auto">
+        <div className="flex flex-wrap gap-2 min-[721px]:ml-auto">
+          <Button icon="download" onClick={() => void downloadBudgetTemplate()}>
+            Descarregar template
+          </Button>
+          <Button icon="upload" onClick={() => setIsImporting(true)}>
+            Importar orçamento
+          </Button>
           <Button variant="primary" icon="plus" onClick={() => setIsAdding(true)}>
             Nova categoria
           </Button>
@@ -149,12 +159,14 @@ function BudgetTable({ work }: Props) {
         <NewBudgetItemDrawer
           workId={work.id}
           itemToEdit={editingItem}
+          period={workPeriod(work, todayIso())}
           onClose={() => {
             setIsAdding(false);
             setEditingItem(null);
           }}
         />
       )}
+      {isImporting && <BudgetImportDrawer work={work} onClose={() => setIsImporting(false)} />}
     </Panel>
   );
 }

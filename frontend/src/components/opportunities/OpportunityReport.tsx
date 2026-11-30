@@ -5,20 +5,24 @@ import { calcFinance } from "../../lib/finance";
 import { formatDate } from "../../lib/format";
 import Button from "../ui/Button";
 import { useEscape } from "../ui/useEscape";
+import type { ReportAudience } from "./ReportAudienceDialog";
 import ReportCostTable from "./ReportCostTable";
 import ReportKpis from "./ReportKpis";
+import ReportInvestorSteps from "./ReportInvestorSteps";
 
 interface Props {
   detail: OpportunityDetail;
   values: FinanceValues;
   extras: ExtraCost[];
+  /** Investidor (ou estrutura) a quem se dirige: decide o imposto do retorno líquido. */
+  audience: ReportAudience;
   onClose: () => void;
 }
 
 const heading = "mb-2 text-[13px] font-bold text-brand-dark";
 
 /** Pré-visualização em ecrã inteiro do relatório para investidores. Ao imprimir, só este documento aparece. */
-function OpportunityReport({ detail, values, extras, onClose }: Props) {
+function OpportunityReport({ detail, values, extras, audience, onClose }: Props) {
   useEscape(onClose);
   const result = calcFinance(values, extras);
   const { property } = detail;
@@ -37,6 +41,7 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Relatório de oportunidade"
+      data-print-root
       className="fixed inset-0 z-[200] overflow-auto bg-line px-4 pb-10 print:static print:overflow-visible print:bg-white print:p-0"
     >
       <div className="sticky top-0 z-10 -mx-4 mb-5 flex flex-wrap items-center gap-2 border-b border-line bg-white px-5 py-2.5 print:hidden">
@@ -64,6 +69,12 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
           <div className="shrink-0 min-[721px]:text-right print:text-right">
             <small className="block text-[10px] text-muted">Data do relatório</small>
             <strong className="text-[13px]">{formatDate(new Date())}</strong>
+            {audience.investorName && (
+              <>
+                <small className="mt-1.5 block text-[10px] text-muted">Preparado para</small>
+                <strong className="text-[13px]">{audience.investorName}</strong>
+              </>
+            )}
           </div>
         </header>
 
@@ -91,13 +102,15 @@ function OpportunityReport({ detail, values, extras, onClose }: Props) {
               ))}
             </dl>
             <h2 className={heading}>Estratégia</h2>
-            <p className="text-xs leading-relaxed text-muted">{property.notes ?? "—"}</p>
+            <p className="text-xs leading-relaxed text-muted">{detail.notes ?? "—"}</p>
           </section>
           <section>
             <h2 className={heading}>Estrutura de custos</h2>
             <ReportCostTable values={values} extras={extras} result={result} />
           </section>
         </div>
+
+        <ReportInvestorSteps values={values} result={result} audience={audience} className={heading} />
 
         <footer className="mt-[18px] border-t border-line pt-3 text-[10px] text-muted">
           Valores estimados com base nos pressupostos da análise financeira à data do relatório. Documento confidencial, destinado apenas a investidores convidados.

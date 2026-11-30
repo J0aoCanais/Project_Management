@@ -93,9 +93,25 @@ Paginated responses look like this:
   "matricial_article": null,
   "predial_description": null,
   "usage_license": null,
-  "energy_certificate": null
+  "energy_certificate": null,
+  "district": "Lisboa",
+  "listed_with_agency": false,
+  "advertised_online": true,
+  "stage": "lead",
+  "stage_phase": null,
+  "lead_status": "Nova",
+  "contact_name": "João Silva"
 }
 ```
+
+`district`, `listed_with_agency` and `advertised_online` are the answers from the client's website form; all optional.
+
+`stage`, `stage_phase`, `lead_status` and `contact_name` are computed and read-only:
+
+- `stage` is where the property is in the pipeline: `lead` (only the lead exists), `opportunity` (an opportunity exists) or `operation` (an operation exists). Properties are listed from the lead onwards, so most are **not yet acquired**.
+- `stage_phase` is the name of the current phase of the opportunity or operation, or `null` at the lead stage.
+- `lead_status` is the status of the lead that created the property.
+- `contact_name` is the name of that lead's contact.
 
 `code` is computed by the server (`IMO-<id>`) and is read-only. Sending it in a request is rejected as an unknown field. Unset optional fields come back as `null`.
 
@@ -172,6 +188,9 @@ Header `Content-Type: application/json`, plus `X-CSRFToken`.
 | `predial_description` | string or `null` | no | max 10 000 characters |
 | `usage_license` | string or `null` | no | max 512 characters |
 | `energy_certificate` | string or `null` | no | max 512 characters |
+| `district` | string or `null` | no | max 512 characters, e.g. `Lisboa`, `Setúbal`, `Outro` |
+| `listed_with_agency` | boolean or `null` | no | listed with a real-estate agency |
+| `advertised_online` | boolean or `null` | no | advertised online (Idealista, etc.) |
 
 * The request schema permits omitting `source_url` or sending `null`, but the current model/database may reject it and return `500`; send a URL to avoid this.
 
@@ -191,6 +210,8 @@ Strings are trimmed. Optional fields may be omitted or sent as `null`; a blank s
 | `zone_id` | no | exact match on the zone ID |
 | `typology` | no | exact match, case-insensitive |
 | `property_type` | no | exact match, case-insensitive |
+| `sale_motive` | no | exact match, case-insensitive |
+| `stage` | no | `lead`, `opportunity` or `operation` (see the property object) |
 | `page`, `per_page` | no | see Pagination |
 
 Filters combine with AND. `q` is a case-insensitive substring match on the zone name and address. `%`, `_` and `\` in `q` are matched literally, not as wildcards. A blank `q` is ignored, so calling the endpoint with no effective filters returns every property, like the list endpoint. Results are sorted by id, lowest first; soft-deleted properties are excluded. Unknown query parameters are ignored.

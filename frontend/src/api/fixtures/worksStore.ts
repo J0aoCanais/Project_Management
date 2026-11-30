@@ -1,8 +1,10 @@
-import { budgetItemErrors, workFormErrors } from "../../lib/workRules";
+import { todayIso } from "../../lib/format";
+import { budgetItemErrors, workFormErrors, workPeriod } from "../../lib/workRules";
 import { workOptionsFixture, worksFixture } from "../../temp";
 import { ApiError } from "../client";
 import type {
-  BudgetItem,
+  BudgetImportMode,
+  NewBudgetItem,
   NewWorkInput,
   UpdateWorkInput,
   WorkCard,
@@ -215,49 +217,53 @@ export async function markCompleted(id: number): Promise<WorkDetail> {
   return structuredClone(work);
 }
 
-export async function saveBudgetItem(
-  workId: number,
-  item: Omit<BudgetItem, "id"> & { id?: number },
-): Promise<WorkDetail> {
-  await respond(null);
-  const work = find(workId);
-
-  const errors = budgetItemErrors({
-    categoryName: item.categoryName,
-    contractorName: item.contractorName,
-    budgetedValue: item.budgetedValue,
-    contractedValue: item.contractedValue,
-    executedValue: item.executedValue,
-    invoicedValue: item.invoicedValue,
-    paidValue: item.paidValue,
-  });
-
+/** Valida e grava um item na obra (sem esperar pela resposta simulada). */
+function storeBudgetItem(work: WorkDetail, item: NewBudgetItem): void {
+  const errors = budgetItemErrors(item, workPeriod(work, todayIso()));
   if (Object.keys(errors).length > 0) {
     throw new ApiError(422, Object.values(errors)[0]);
   }
 
-  if (item.id) {
-    const existingIndex = work.budgetItems.findIndex((b) => b.id === item.id);
-    if (existingIndex >= 0) {
-      work.budgetItems[existingIndex] = {
-        ...work.budgetItems[existingIndex],
-        ...item,
-        id: item.id,
-      };
-    } else {
-      work.budgetItems.push({
-        ...item,
-        id: item.id,
-      });
-    }
+  const clean = {
+    ...item,
+    plannedStartDate: item.plannedStartDate || undefined,
+    plannedEndDate: item.plannedEndDate || undefined,
+    realStartDate: item.realStartDate || undefined,
+    realEndDate: item.realEndDate || undefined,
+  };
+  const existingIndex = item.id ? work.budgetItems.findIndex((b) => b.id === item.id) : -1;
+  if (existingIndex >= 0) {
+    work.budgetItems[existingIndex] = { ...work.budgetItems[existingIndex], ...clean, id: work.budgetItems[existingIndex].id };
   } else {
-    const newId = nextBudgetId++;
-    work.budgetItems.push({
-      ...item,
-      id: newId,
-    });
+    work.budgetItems.push({ ...clean, id: item.id ?? nextBudgetId++ });
   }
+}
 
+export async function saveBudgetItem(workId: number, item: NewBudgetItem): Promise<WorkDetail> {
+  await respond(null);
+  const work = find(workId);
+  storeBudgetItem(work, item);
+  recalculateTotals(work);
+  return structuredClone(work);
+}
+
+/**
+ * Importação do template Excel. Enquanto não existe POST /api/works/:id/budget-items/import,
+ * valida tudo primeiro (nada é gravado se uma linha falhar) e depois grava linha a linha.
+ */
+export async function importBudgetItems(workId: number, items: NewBudgetItem[], mode: BudgetImportMode): Promise<WorkDetail> {
+  await respond(null);
+  const work = find(workId);
+  const period = workPeriod(work, todayIso());
+
+  items.forEach((item, index) => {
+    const errors = budgetItemErrors(item, period);
+    const first = Object.values(errors)[0];
+    if (first) throw new ApiError(422, `Item ${index + 1}: ${first}`);
+  });
+
+  if (mode === "replace") work.budgetItems = [];
+  items.forEach((item) => storeBudgetItem(work, { ...item, id: undefined }));
   recalculateTotals(work);
   return structuredClone(work);
 }

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { SelectOption } from "./Select";
 import Icon from "./Icon";
 
 export interface FilterSelect {
   id: string;
   /** Nome acessível e primeira opção: "Todos os estados". Corresponde ao valor vazio. */
   allLabel: string;
-  options: string[];
+  options: (string | SelectOption)[];
   value: string;
   onChange: (value: string) => void;
 }
@@ -61,11 +62,15 @@ function Filters({ search, selects = [], compact = false }: Props) {
           className={`px-2.5 text-xs text-muted ${control}`}
         >
           <option value="">{select.allLabel}</option>
-          {select.options.map((option) => (
-            <option key={option} value={option}>
-              {option}
+          {select.options.map((option) => {
+            const value = typeof option === "string" ? option : option.value;
+            const label = typeof option === "string" ? option : option.label;
+            return (
+            <option key={value} value={value}>
+              {label}
             </option>
-          ))}
+            );
+          })}
         </select>
       ))}
     </div>

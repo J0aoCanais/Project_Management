@@ -11,7 +11,16 @@ export interface BudgetItem {
   executedValue: number;
   invoicedValue: number;
   paidValue: number;
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  realStartDate?: string;
+  realEndDate?: string;
 }
+
+export type NewBudgetItem = Omit<BudgetItem, "id"> & { id?: number };
+
+/** Acrescentar aos itens que já existem ou substituir o orçamento inteiro. */
+export type BudgetImportMode = "append" | "replace";
 
 export interface WorkCard {
   id: number;
@@ -114,10 +123,7 @@ export async function markWorkCompleted(id: number): Promise<WorkDetail> {
   return store.markCompleted(id);
 }
 
-export async function saveBudgetItem(
-  workId: number,
-  item: Omit<BudgetItem, "id"> & { id?: number },
-): Promise<WorkDetail> {
+export async function saveBudgetItem(workId: number, item: NewBudgetItem): Promise<WorkDetail> {
   // POST /api/v1/works/:id/budget-items ou PATCH /api/v1/budget-items/:id
   return store.saveBudgetItem(workId, item);
 }
@@ -125,4 +131,9 @@ export async function saveBudgetItem(
 export async function deleteBudgetItem(workId: number, itemId: number): Promise<WorkDetail> {
   // DELETE /api/v1/budget-items/:id
   return store.deleteBudgetItem(workId, itemId);
+}
+
+export async function importBudgetItems(workId: number, items: NewBudgetItem[], mode: BudgetImportMode): Promise<WorkDetail> {
+  // POST /api/works/:id/budget-items/import
+  return store.importBudgetItems(workId, items, mode);
 }

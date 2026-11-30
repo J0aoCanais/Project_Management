@@ -69,3 +69,20 @@ export async function deleteDocument(id: number): Promise<void> {
   // DELETE /v1/documents/${id}
   return store.removeDocument(id);
 }
+
+/** Tipos que o browser consegue mostrar na pré-visualização. */
+export type PreviewKind = "pdf" | "image" | "none";
+
+export function previewKind(fileType: string): PreviewKind {
+  const type = fileType.toUpperCase();
+  if (type === "PDF") return "pdf";
+  if (["JPG", "JPEG", "PNG", "WEBP", "GIF"].includes(type)) return "image";
+  return "none";
+}
+
+/** Endereço do ficheiro para pré-visualizar ou descarregar.
+ * Previsto: GET /api/v1/documents/:id/file (com Content-Disposition: inline). Até lá, só existe para os ficheiros
+ * carregados nesta sessão. */
+export function documentFileUrl(id: number): string | undefined {
+  return store.previewUrl(id);
+}

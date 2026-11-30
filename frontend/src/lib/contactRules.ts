@@ -12,7 +12,7 @@ export const CONTACT_TEXT_LIMITS = {
   nif: 9,
 } as const;
 
-/** Campos de um contacto que o formulário valida. */
+/** Campos de um contacto que o formulário valida. A zona escolhe-se da tabela de zonas e não tem texto a validar. */
 export interface ContactFields {
   name: string;
   email: string;

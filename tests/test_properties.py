@@ -592,3 +592,62 @@ def test_delete_only_affects_target(client):
     addrs = [p["address"] for p in res.json["data"]]
     assert "Zzyzx B" in addrs
     assert "Zzyzx A" not in addrs
+
+# --------------------------------------------------------------------------- #
+# Site form fields, pipeline stage and new search filters (task 08)
+# --------------------------------------------------------------------------- #
+
+def test_add_with_site_form_fields(client):
+    data = make(client, district="Lisboa", listed_with_agency=True, advertised_online=False)
+    assert data["district"] == "Lisboa"
+    assert data["listed_with_agency"] is True
+    assert data["advertised_online"] is False
+
+
+def test_site_form_fields_are_optional_and_null(client):
+    data = make(client)
+    assert data["district"] is None
+    assert data["listed_with_agency"] is None
+    assert data["advertised_online"] is None
+
+
+def test_patch_site_form_fields(client):
+    created = make(client)
+    res = client.patch(f"{BASE}/{created['id']}", json={"district": "Setúbal", "advertised_online": True})
+    assert res.status_code == HTTPStatus.OK
+    assert res.json["district"] == "Setúbal"
+    assert res.json["advertised_online"] is True
+
+
+def test_listed_with_agency_must_be_boolean(client):
+    res = client.post(f"{BASE}/add", json=_valid_body(listed_with_agency="talvez"))
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "listed_with_agency" in res.json["errors"]
+
+
+def test_new_property_is_in_lead_stage(client):
+    data = make(client)
+    assert data["stage"] == "lead"
+    assert data["stage_phase"] is None
+    assert data["lead_status"] is not None
+
+
+def test_search_by_sale_motive(client):
+    make(client, sale_motive="Herança")
+    make(client, lead_id=901, sale_motive="Divórcio ou separação")
+    res = search(client, sale_motive="herança")
+    assert res.status_code == HTTPStatus.OK
+    assert [item["sale_motive"] for item in res.json["data"]] == ["Herança"]
+
+
+def test_search_by_stage(client):
+    make(client)
+    assert search(client, stage="lead").json["pagination"]["total"] == 1
+    assert search(client, stage="opportunity").json["pagination"]["total"] == 0
+    assert search(client, stage="operation").json["pagination"]["total"] == 0
+
+
+def test_search_rejects_unknown_stage(client):
+    res = search(client, stage="vendido")
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "stage" in res.json["errors"]

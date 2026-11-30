@@ -8,12 +8,14 @@ interface Props {
   subtitle?: string;
   onClose: () => void;
   footer?: ReactNode;
+  /** Falso enquanto há um `Dialog` aberto por cima, para o Esc fechar só o Dialog. */
+  closeOnEscape?: boolean;
   children: ReactNode;
 }
 
 /** Painel lateral. Em telemóvel ocupa o ecrã inteiro. Fecha com Esc e com clique fora. */
-function Drawer({ title, subtitle, onClose, footer, children }: Props) {
-  useEscape(onClose);
+function Drawer({ title, subtitle, onClose, footer, closeOnEscape = true, children }: Props) {
+  useEscape(onClose, closeOnEscape);
   return (
     <div className="fixed inset-0 z-50 bg-backdrop" onMouseDown={onClose}>
       <aside

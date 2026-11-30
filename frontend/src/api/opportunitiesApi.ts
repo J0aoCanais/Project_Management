@@ -1,6 +1,15 @@
+import { notifyNotConnected } from "../lib/backendNotice";
+import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
+import { IRC_RATE, IRS_RATE, type PassiveInvestorProfile } from "../lib/taxRules";
+import { ApiError, apiFetch } from "./client";
 import * as store from "./fixtures/opportunitiesStore";
+import { listLeads } from "./leadsApi";
+import { listZones } from "./zonesApi";
 
-// Alinhado com `Opportunity` e `Property` em app/models.py.
+// Oportunidades: endpoints do Flask em /api/opportunities (ver docs/api/opportunities.md).
+// Uma oportunidade nasce sempre de uma lead com imóvel; os dados do imóvel (morada, tipologia, preços)
+// são editados no próprio imóvel (/api/properties).
+
 export interface OpportunityCard {
   id: number;
   /** Morada ou nome do imóvel. */
@@ -27,7 +36,20 @@ export interface FinanceValues {
   commissionPercent: number;
   commissionVatPercent: number;
   termMonths: number;
+  /**
+   * Parte do lucro (depois de IRC) que vai para o investidor ativo, em percentagem inteira de 0 a 100
+   * (`Opportunity.active_investor_percentage`, Integer no backend). O resto fica para a empresa.
+   */
+  investorSharePercent: number;
+  /**
+   * Estrutura do investidor usada para simular o retorno líquido (`Opportunity.passive_investor_profile`).
+   * Decide o imposto aplicado só à parte do investidor.
+   */
+  investorProfile: PassiveInvestorProfile;
 }
+
+/** Campos numéricos da análise (todos menos a estrutura do investidor). */
+export type FinanceNumberKey = Exclude<keyof FinanceValues, "investorProfile">;
 
 export interface ExtraCost {
   id: string;
@@ -37,7 +59,7 @@ export interface ExtraCost {
 
 export interface OpportunityDetail extends OpportunityCard {
   property: {
-    /** Imóvel em /imoveis, quando já está registado. */
+    /** Imóvel em /imoveis. */
     id?: number;
     code: string;
     areaM2: number;
@@ -48,7 +70,12 @@ export interface OpportunityDetail extends OpportunityCard {
     energyCertificate?: string;
     photos?: { url: string; caption: string }[];
   };
+  /** Nome do contacto associado (vem da lead). */
   contactName?: string;
+  /** Contacto em /contactos. */
+  contactId?: number;
+  /** Observações da oportunidade (ainda sem campo no backend). */
+  notes?: string;
   updatedAt: string;
   finance: FinanceValues;
   extraCosts: ExtraCost[];
@@ -66,10 +93,16 @@ export interface NewOpportunity {
   zone: string;
   askingPrice: number;
   vvr: number;
+  /** Contacto associado: no backend vem sempre da lead. */
+  contactId?: number;
+  /** Lead de origem: obrigatória no backend (a lead tem de ter imóvel). */
   leadId?: number;
   /** Imóvel já registado de onde foi criada. */
   propertyId?: number;
 }
+
+/** Dados que se podem editar depois de criada (a lead e o imóvel de origem não mudam). */
+export type OpportunityChanges = Omit<NewOpportunity, "leadId" | "propertyId">;
 
 export interface OpportunityOptions {
   zones: string[];
@@ -77,43 +110,281 @@ export interface OpportunityOptions {
   leads: { id: number; name: string }[];
 }
 
-// TODO: trocar pelo endpoint quando existir. Cada função indica o pedido previsto.
+// ---- Formato do Flask ----
+
+interface ApiPhase {
+  id: number;
+  name: string;
+  max_days_stalled?: number | null;
+}
+
+interface ApiPropertySummary {
+  id: number;
+  code?: string;
+  address?: string | null;
+  property_type?: string | null;
+  typology: string | null;
+  zone: { id: number; name: string } | null;
+  area_m2: string | null;
+  asking_price: string | null;
+  vvr: string | null;
+  visit_date: string | null;
+  notes: string | null;
+}
+
+interface ApiListItem {
+  id: number;
+  code: string;
+  phase: ApiPhase;
+  property: ApiPropertySummary;
+  contact?: { id: number; name: string } | null;
+  expected_sale_price: string | null;
+  purchase_price: string | null;
+  days_in_phase: number | null;
+  profit: string | null;
+}
+
+interface ApiSummary {
+  id: number;
+  code: string;
+  last_activity_at: string | null;
+  phase: ApiPhase;
+  property: ApiPropertySummary;
+  contact: { id: number; name: string } | null;
+  recent_activity?: { id: number; type: string; created_at: string }[];
+}
+
+interface ApiFinance {
+  id: number;
+  purchase_price: string | null;
+  work_cost: string | null;
+  expected_sale_price: string | null;
+  imt: string | null;
+  stamp_tax: string | null;
+  registry_costs: string | null;
+  term_months: number | null;
+  irc: number | null;
+  active_investor_percentage: number | null;
+  passive_investor_profile: string | null;
+  passive_investor_tax: number | null;
+  commission_percentage: string | null;
+  commission_vat_percentage: string | null;
+  other_costs: { id: number; name: string; cost: string }[];
+}
+
+interface ApiHistoryRow {
+  previous_phase: string | null;
+  phase: string;
+  changed_at: string;
+  note: string | null;
+}
+
+interface Paginated<T> {
+  data: T[];
+  pagination: { has_next: boolean };
+}
+
+const num = (value: string | number | null | undefined): number => (value === null || value === undefined ? 0 : Number(value));
+const money = (value: number): string => (Number.isFinite(value) && value > 0 ? value.toFixed(2) : "0.00");
+
+/** As fases do backend têm id = posição (1 a 8 nas oportunidades); o frontend usa o índice 0 a 7. */
+const phaseIndexOf = (phase: ApiPhase) => Math.min(OPPORTUNITY_PHASES.length - 1, Math.max(0, phase.id - 1));
+const phaseLabel = phaseDisplayName;
+
+function titleOf(property: ApiPropertySummary, code: string) {
+  return property.address || [property.property_type, property.typology, property.zone?.name].filter(Boolean).join(" · ") || code;
+}
+
+function toCard(item: ApiListItem): OpportunityCard {
+  return {
+    id: item.id,
+    title: titleOf(item.property, item.code),
+    zone: item.property.zone?.name ?? "",
+    typology: item.property.typology ?? "",
+    askingPrice: num(item.property.asking_price),
+    vvr: num(item.property.vvr),
+    estimatedProfit: num(item.profit),
+    phaseIndex: phaseIndexOf(item.phase),
+    daysInPhase: item.days_in_phase ?? 0,
+    // O backend ainda não tem responsável (gestor) da oportunidade.
+    owner: { name: "—" },
+  };
+}
+
+/** A estrutura do investidor no backend é "Particular"/"Empresa" + a taxa; o CAEP deduz-se da taxa (0 % = mais de um ano). */
+function profileFromApi(profile: string | null, tax: number | null): PassiveInvestorProfile {
+  if (profile === "Empresa") return tax === 0 ? "Empresa - CAEP superior a um ano" : "Empresa - CAEP inferior a um ano";
+  return "Particular";
+}
+
+function profileToApi(profile: PassiveInvestorProfile): { passive_investor_profile: string; passive_investor_tax: number } {
+  if (profile === "Particular") return { passive_investor_profile: "Particular", passive_investor_tax: IRS_RATE };
+  return { passive_investor_profile: "Empresa", passive_investor_tax: profile === "Empresa - CAEP superior a um ano" ? 0 : IRC_RATE };
+}
+
+function financeFromApi(finance: ApiFinance): { finance: FinanceValues; extraCosts: ExtraCost[] } {
+  return {
+    finance: {
+      purchasePrice: num(finance.purchase_price),
+      imt: num(finance.imt),
+      stampDuty: num(finance.stamp_tax),
+      deedCosts: num(finance.registry_costs),
+      workCost: num(finance.work_cost),
+      expectedSalePrice: num(finance.expected_sale_price),
+      commissionPercent: num(finance.commission_percentage),
+      commissionVatPercent: finance.commission_vat_percentage === null ? 23 : num(finance.commission_vat_percentage),
+      termMonths: finance.term_months ?? 6,
+      investorSharePercent: finance.active_investor_percentage ?? 0,
+      investorProfile: profileFromApi(finance.passive_investor_profile, finance.passive_investor_tax),
+    },
+    extraCosts: finance.other_costs.map((cost) => ({ id: String(cost.id), label: cost.name, value: num(cost.cost) })),
+  };
+}
+
+function financeToApi(finance: FinanceValues, extraCosts: ExtraCost[]) {
+  return {
+    purchase_price: money(finance.purchasePrice),
+    imt: money(finance.imt),
+    stamp_tax: money(finance.stampDuty),
+    registry_costs: money(finance.deedCosts),
+    work_cost: money(finance.workCost),
+    expected_sale_price: money(finance.expectedSalePrice),
+    commission_percentage: finance.commissionPercent.toFixed(2),
+    commission_vat_percentage: finance.commissionVatPercent.toFixed(2),
+    term_months: Math.max(1, Math.round(finance.termMonths)),
+    irc: IRC_RATE,
+    active_investor_percentage: Math.round(finance.investorSharePercent),
+    ...profileToApi(finance.investorProfile),
+    // Os custos com id numérico já existem no backend; os novos (id local) vão sem id.
+    other_costs: extraCosts.map((cost) => ({ ...(/^\d+$/.test(cost.id) ? { id: Number(cost.id) } : {}), name: cost.label.trim(), cost: money(cost.value) })),
+  };
+}
+
+// ---- Pedidos ----
 
 export async function getOpportunities(): Promise<OpportunityCard[]> {
-  // apiFetch<OpportunityCard[]>("/v1/opportunities")
-  return store.listOpportunities();
+  const cards: OpportunityCard[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await apiFetch<Paginated<ApiListItem>>(`/opportunities/?page=${page}&per_page=100`);
+    cards.push(...result.data.map(toCard));
+    if (!result.pagination.has_next) return cards;
+  }
 }
 
 export async function getOpportunity(id: number): Promise<OpportunityDetail> {
-  // apiFetch<OpportunityDetail>(`/v1/opportunities/${id}`)
-  return store.findOpportunity(id);
+  const [summary, finance, history] = await Promise.all([
+    apiFetch<{ data: ApiSummary }>(`/opportunities/${id}`),
+    apiFetch<{ data: ApiFinance }>(`/opportunities/${id}/finance`),
+    apiFetch<{ data: ApiHistoryRow[] }>(`/opportunities/${id}/phase-history`),
+  ]);
+  const data = summary.data;
+  const { finance: values, extraCosts } = financeFromApi(finance.data);
+  const profit = values.expectedSalePrice - values.purchasePrice;
+  const enteredAt = history.data[0]?.changed_at ?? data.last_activity_at;
+  return {
+    id: data.id,
+    title: titleOf(data.property, data.code),
+    zone: data.property.zone?.name ?? "",
+    typology: data.property.typology ?? "",
+    askingPrice: num(data.property.asking_price),
+    vvr: num(data.property.vvr),
+    estimatedProfit: profit > 0 ? (profit * (100 - IRC_RATE)) / 100 : profit,
+    phaseIndex: phaseIndexOf(data.phase),
+    daysInPhase: enteredAt ? Math.max(0, Math.floor((Date.now() - new Date(enteredAt).getTime()) / 86_400_000)) : 0,
+    owner: { name: "—" },
+    property: {
+      id: data.property.id,
+      code: data.property.code ?? `IMO-${data.property.id}`,
+      areaM2: num(data.property.area_m2),
+      visitDate: data.property.visit_date?.slice(0, 10),
+      notes: data.property.notes ?? undefined,
+    },
+    contactName: data.contact?.name,
+    contactId: data.contact?.id,
+    updatedAt: data.last_activity_at ?? new Date().toISOString(),
+    finance: values,
+    extraCosts,
+    phaseHistory: history.data.map((row) => ({ from: phaseLabel(row.previous_phase), to: phaseLabel(row.phase), date: row.changed_at, note: row.note ?? undefined })),
+    activity: (data.recent_activity ?? []).map((item) => ({ date: item.created_at, text: item.type })),
+  };
 }
 
 export async function getOpportunityOptions(): Promise<OpportunityOptions> {
-  return store.listOptions();
+  const [options, leads, zones] = await Promise.all([store.listOptions(), listLeads(), listZones()]);
+  return {
+    ...options,
+    zones: zones.map((zone) => zone.name),
+    leads: leads
+      .filter((lead) => lead.status !== "Convertida" && lead.status !== "Descartada" && lead.property)
+      .map((lead) => ({ id: lead.id, name: lead.contactName })),
+  };
 }
 
+/** Converte uma lead (com imóvel) em oportunidade. Os dados do imóvel alterados no formulário são gravados no imóvel. */
 export async function createOpportunity(input: NewOpportunity): Promise<OpportunityDetail> {
-  // POST /v1/opportunities
-  return store.addOpportunity(input);
+  if (!input.leadId) throw new ApiError(422, "Escolha a lead de origem: uma oportunidade é criada a partir de uma lead com imóvel.");
+  const created = await apiFetch<ApiSummary>("/opportunities/", { method: "POST", body: JSON.stringify({ lead_id: input.leadId }) });
+  await saveProperty(created.property.id, input).catch(() => undefined);
+  return getOpportunity(created.id);
 }
 
-export async function moveOpportunityPhase(id: number, phaseIndex: number): Promise<OpportunityDetail> {
-  // PATCH /v1/opportunities/${id}/phase
-  return store.movePhase(id, phaseIndex);
+/** Título, tipologia, zona e preços são do imóvel: grava-os em /api/properties. */
+async function saveProperty(propertyId: number, changes: OpportunityChanges) {
+  const zones = changes.zone ? await listZones() : [];
+  const zone = zones.find((item) => item.name === changes.zone);
+  const body: Record<string, unknown> = {};
+  if (changes.title?.trim()) body.address = changes.title.trim();
+  if (changes.typology) body.typology = changes.typology;
+  if (zone) body.zone_id = zone.id;
+  if (changes.askingPrice > 0) body.asking_price = money(changes.askingPrice);
+  if (changes.vvr > 0) body.vvr = money(changes.vvr);
+  if (Object.keys(body).length) await apiFetch(`/properties/${propertyId}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export async function updateOpportunity(id: number, changes: OpportunityChanges): Promise<OpportunityDetail> {
+  const current = await getOpportunity(id);
+  if (current.property.id) await saveProperty(current.property.id, changes);
+  return getOpportunity(id);
+}
+
+export async function moveOpportunityPhase(id: number, phaseIndex: number, note = ""): Promise<OpportunityDetail> {
+  // As fases do backend têm id = posição; só se avança uma fase de cada vez.
+  await apiFetch(`/opportunities/${id}/phase`, {
+    method: "PATCH",
+    body: JSON.stringify({ phase_id: phaseIndex + 1, ...(note.trim() ? { note: note.trim() } : {}) }),
+  }).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 409) throw new ApiError(409, "Só é possível avançar uma fase de cada vez (sem saltar nem recuar).");
+    throw error;
+  });
+  return getOpportunity(id);
+}
+
+/** Editar a nota de uma linha do histórico: ainda não há endpoint. */
+export async function updatePhaseNote(_id: number, _index: number, _note: string): Promise<OpportunityDetail> {
+  notifyNotConnected("Editar notas do histórico de fases", true);
+  throw new ApiError(501, "Editar notas do histórico ainda não está ligado ao backend.");
 }
 
 export async function saveOpportunityFinance(id: number, finance: FinanceValues, extraCosts: ExtraCost[]): Promise<OpportunityDetail> {
-  // PUT /v1/opportunities/${id}/finance
-  return store.saveFinance(id, finance, extraCosts);
+  await apiFetch(`/opportunities/${id}`, { method: "PATCH", body: JSON.stringify(financeToApi(finance, extraCosts)) });
+  return getOpportunity(id);
 }
 
+/** As observações da oportunidade ainda não têm campo no backend. */
+export async function updateOpportunityNotes(_id: number, _notes: string): Promise<OpportunityDetail> {
+  notifyNotConnected("Observações da oportunidade", true);
+  throw new ApiError(501, "As observações da oportunidade ainda não estão ligadas ao backend.");
+}
+
+/** Marcar como rejeitada/perdida é eliminar (soft delete) no backend. O motivo ainda não é guardado. */
 export async function rejectOpportunity(id: number, reason: string): Promise<OpportunityDetail> {
-  // PATCH /v1/opportunities/${id}
-  return store.reject(id, reason);
+  const current = await getOpportunity(id);
+  await apiFetch(`/opportunities/${id}`, { method: "DELETE" });
+  return { ...current, rejection: { reason, date: new Date().toISOString() } };
 }
 
-export async function convertOpportunity(id: number): Promise<{ operationId: number }> {
-  // POST /v1/opportunities/${id}/convert
-  return store.convert(id);
+/** As operações ainda usam dados de teste: converter ainda não é possível. */
+export async function convertOpportunity(_id: number): Promise<{ operationId: number }> {
+  notifyNotConnected("Converter em operação", true);
+  throw new ApiError(501, "Converter em operação ainda não está ligado ao backend (as operações usam dados de teste).");
 }

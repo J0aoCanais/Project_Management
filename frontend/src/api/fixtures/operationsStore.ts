@@ -1,6 +1,7 @@
 import { cancellationReasonError, operationErrors } from "../../lib/operationRules";
+import { calculateIrcBreakdown } from "../../lib/taxRules";
 import { OPERATION_PHASES, LAST_OPPORTUNITY_PHASE } from "../../lib/phases";
-import { leadContactOptions, leads, opportunitiesFixture, operationsFixture, opportunityOptionsFixture } from "../../temp";
+import { opportunitiesFixture, operationsFixture, opportunityOptionsFixture } from "../../temp";
 import { ApiError } from "../client";
 import type { NewOperation, OperationCard, OperationDetail } from "../operationsApi";
 
@@ -37,7 +38,7 @@ function getNextCode(): string {
   return `OP-${year}-${String(highestSequence + 1).padStart(3, "0")}`;
 }
 
-function createFromOpportunity(opportunityId: number, values?: Pick<NewOperation, "buyerName" | "realPurchasePrice" | "advertisedPrice">): OperationDetail {
+function createFromOpportunity(opportunityId: number, values?: Pick<NewOperation, "buyerName" | "realPurchasePrice" | "expectedPrice">): OperationDetail {
   const opportunity = opportunitiesFixture.find((item) => item.id === opportunityId);
   if (!opportunity) throw new ApiError(422, "Oportunidade de origem inválida");
   if (opportunity.phaseIndex !== LAST_OPPORTUNITY_PHASE) throw new ApiError(409, "Só uma oportunidade aprovada pode ser convertida");
@@ -48,7 +49,8 @@ function createFromOpportunity(opportunityId: number, values?: Pick<NewOperation
 
   const id = Math.max(0, ...operationsFixture.map((item) => item.id)) + 1;
   const realPurchasePrice = values?.realPurchasePrice ?? opportunity.askingPrice;
-  const advertisedPrice = values?.advertisedPrice ?? opportunity.vvr;
+  const expectedPrice = values?.expectedPrice ?? opportunity.vvr;
+  const tax = calculateIrcBreakdown(expectedPrice - realPurchasePrice);
   const date = new Date().toISOString();
   const operation: OperationDetail = {
     id,
@@ -57,8 +59,8 @@ function createFromOpportunity(opportunityId: number, values?: Pick<NewOperation
     zone: opportunity.zone,
     typology: opportunity.typology,
     realPurchasePrice,
-    advertisedPrice,
-    expectedMargin: advertisedPrice - realPurchasePrice,
+    expectedPrice,
+    expectedMargin: tax.afterIrcMargin,
     phaseIndex: 0,
     daysInPhase: 0,
     owner: { name: opportunity.owner.name },
@@ -99,7 +101,7 @@ export async function listOptions() {
   return respond({
     zones: opportunityOptionsFixture.zones,
     managers: opportunityOptionsFixture.managers,
-    buyers: [...new Set([...leads.map((lead) => lead.contactName), ...leadContactOptions])],
+    buyers: [...new Set(opportunitiesFixture.map((opportunity) => opportunity.contactName).filter((name): name is string => !!name))],
     nextCode: getNextCode(),
     approvedOpportunities,
   });
@@ -113,7 +115,8 @@ export async function addOperation(input: NewOperation) {
   if (!opportunity || opportunity.phaseIndex !== LAST_OPPORTUNITY_PHASE || opportunity.operationId) {
     throw new ApiError(409, "A oportunidade já não está disponível para converter");
   }
-  if (!leads.some((lead) => lead.contactName === input.buyerName) && !leadContactOptions.includes(input.buyerName) && input.buyerName !== opportunity.contactName) {
+  const knownBuyers = new Set(opportunitiesFixture.map((item) => item.contactName).filter((name): name is string => !!name));
+  if (!knownBuyers.has(input.buyerName)) {
     throw new ApiError(422, "Contacto comprador inválido");
   }
   return structuredClone(createFromOpportunity(input.opportunityId, input));

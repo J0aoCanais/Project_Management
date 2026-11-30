@@ -5,27 +5,24 @@ INSERT INTO lead (
     discard_reason,
     created_at,
     lead_source_id,
-    contact_id,
-    contact_id1
+    contact_id
 )
 VALUES
 (
     900,
-    'NEW',
+    'Nova',
     'Interested in purchasing a property in Lisbon.',
     NULL,
     NOW(),
     800,
-    700,
     700
 ),
 (
     901,
-    'CONTACTED',
+    'Contactada',
     'Interested in a property investment opportunity.',
     NULL,
     NOW(),
     801,
-    701,
     701
 );

@@ -6,6 +6,7 @@ import { formatMoney, todayIso } from "../../lib/format";
 import { MONEY } from "../../lib/opportunityRules";
 import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
+import { IRC_RATE, IRS_RATE, calculateIrcBreakdown } from "../../lib/taxRules";
 import NumberInput from "../ui/NumberInput";
 import SegmentedChoice from "../ui/SegmentedChoice";
 import Select from "../ui/Select";
@@ -57,6 +58,16 @@ function MovementForm({ formId, options, movement, serverError, onSubmit }: Prop
   const errors = movementErrors(input, { today, options, original: movement });
   const shown = (key: keyof typeof errors) => (showErrors ? errors[key] : undefined);
   const category = options.categories.find((item) => String(item.id) === categoryId);
+
+  // Dica de imposto: o valor vem de lib/taxRules.ts (não se recalcula aqui).
+  const taxKind = category?.name === "IRC" ? "irc" : category?.name.startsWith("IRS") ? "irs" : undefined;
+  const taxOperation = taxKind && linkKind === "operation" ? options.operations.find((item) => String(item.id) === linkId) : undefined;
+  const taxHint =
+    taxKind === "irc" && taxOperation?.margin !== undefined
+      ? `IRC estimado: ${formatMoney(calculateIrcBreakdown(taxOperation.margin).irc)} (${IRC_RATE} % da margem prevista de ${formatMoney(taxOperation.margin)}).`
+      : taxKind === "irs" && taxOperation
+        ? `IRS de ${IRS_RATE} % sobre a parte do investidor particular (estrutura do investidor na oportunidade).`
+        : undefined;
 
   const budgetItem = linkKind === "budgetItem" ? options.budgetItems.find((item) => String(item.id) === linkId) : undefined;
   const ownAmount = movement?.direction === "Saída" && movement.link?.kind === "budgetItem" && String(movement.link.id) === linkId ? movement.amount : 0;
@@ -124,6 +135,7 @@ function MovementForm({ formId, options, movement, serverError, onSubmit }: Prop
             placeholder="Selecionar…"
             invalid={!!shown("link")}
           />
+          {taxHint && <span className="mt-1 block text-[11px] text-accent">{taxHint}</span>}
           {budgetItem && (
             <span className="mt-1 block text-[11px] text-muted">
               Contratado {formatMoney(budgetItem.contracted)} · em falta {formatMoney(budgetRoom(budgetItem, ownAmount))}

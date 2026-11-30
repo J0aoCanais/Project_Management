@@ -13,8 +13,8 @@ export interface ImportConfig {
   title: string;
   templateName: string;
   columns: string[];
-  /** Linhas de exemplo mostradas para .xlsx, que ainda não é lido a sério. */
-  sample: string[][];
+  /** Compatibilidade para os formulários de importação que ainda usam uma amostra. */
+  sample?: string[][];
 }
 
 interface Props {
@@ -22,13 +22,15 @@ interface Props {
   /** Nomes (primeira coluna) que já existem; estas linhas são ignoradas. */
   existingNames: string[];
   onClose: () => void;
-  onImport: (rows: string[][]) => void;
+  onImport: (rows: string[][]) => void | Promise<void>;
 }
 
 /** Importação genérica: descarregar template, carregar ficheiro, rever e importar. */
 function ImportExcel({ config, existingNames, onClose, onImport }: Props) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<string[][]>([]);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string>();
 
   const fresh = useMemo(() => {
     const known = new Set(existingNames.map((name) => name.toLowerCase()));
@@ -44,7 +46,17 @@ function ImportExcel({ config, existingNames, onClose, onImport }: Props) {
 
   const handleFile = async ([file]: File[]) => {
     setFileName(file.name);
-    setRows(/\.(csv|txt)$/i.test(file.name) ? parseCsv(await file.text(), config.columns) : config.sample);
+    setImportError(undefined);
+    if (/\.(csv|txt)$/i.test(file.name)) {
+      setRows(parseCsv(await file.text(), config.columns));
+      return;
+    }
+    if (config.sample) {
+      setRows(config.sample);
+      return;
+    }
+    setRows([]);
+    setImportError("O ficheiro Excel não é suportado. Exporte-o como CSV e tente novamente.");
   };
 
   const footer = (
@@ -52,13 +64,21 @@ function ImportExcel({ config, existingNames, onClose, onImport }: Props) {
       <Button onClick={onClose}>Cancelar</Button>
       <Button
         variant="primary"
-        disabled={!fresh.length}
-        onClick={() => {
-          onImport(fresh);
-          onClose();
+        disabled={!fresh.length || importing}
+        onClick={async () => {
+          setImporting(true);
+          setImportError(undefined);
+          try {
+            await onImport(fresh);
+            onClose();
+          } catch (error) {
+            setImportError(error instanceof Error ? error.message : "Não foi possível importar as linhas.");
+          } finally {
+            setImporting(false);
+          }
         }}
       >
-        {fresh.length ? `Importar ${fresh.length} ${fresh.length === 1 ? "linha" : "linhas"}` : "Importar"}
+        {importing ? "A importar…" : fresh.length ? `Importar ${fresh.length} ${fresh.length === 1 ? "linha" : "linhas"}` : "Importar"}
       </Button>
     </>
   );
@@ -97,6 +117,7 @@ function ImportExcel({ config, existingNames, onClose, onImport }: Props) {
           {duplicates === 1 ? "1 linha já existe na plataforma e não será importada." : `${duplicates} linhas já existem na plataforma e não serão importadas.`}
         </Notice>
       )}
+      {importError && <Notice tone="warning">{importError}</Notice>}
       {rows.length > 0 && (
         <Panel>
           <Table columns={columns} rows={rows} getRowKey={(_, index) => index} />

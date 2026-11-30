@@ -20,6 +20,7 @@ import OperationActions from "./OperationActions";
 import OperationSummary from "./OperationSummary";
 import PhaseHistoryTable from "../pipeline/PhaseHistoryTable";
 import DocumentsPanel from "../documents/DocumentsPanel";
+import OperationReport from "./OperationReport";
 
 interface Props {
   operation: OperationDetail;
@@ -40,6 +41,7 @@ function OperationDetailContent({ operation, backTo }: Props) {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "resumo";
   const [cancelling, setCancelling] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const move = useMoveOperationPhase();
   const phase = OPERATION_PHASES[operation.phaseIndex];
 
@@ -72,6 +74,7 @@ function OperationDetailContent({ operation, backTo }: Props) {
             closed={operation.phaseIndex === OPERATION_PHASES.length - 1}
             busy={move.isPending}
             cancelled={!!operation.cancellation}
+            onReport={() => setReportOpen(true)}
             onAdvance={() => move.mutate({ id: operation.id, phaseIndex: operation.phaseIndex + 1 })}
             onCancel={() => setCancelling(true)}
           />
@@ -133,6 +136,7 @@ function OperationDetailContent({ operation, backTo }: Props) {
         )}
       </div>
       {cancelling && <CancelOperationDialog operationId={operation.id} onClose={() => setCancelling(false)} />}
+      {reportOpen && <OperationReport operation={operation} onClose={() => setReportOpen(false)} />}
     </>
   );
 }
