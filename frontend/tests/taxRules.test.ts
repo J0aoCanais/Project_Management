@@ -6,6 +6,7 @@ import {
   PASSIVE_INVESTOR_PROFILES,
   applyTax,
   caepFromTerm,
+  effectivePassiveTax,
   netReturnWithRate,
   suggestedPassiveTax,
   fromPassiveProfile,
@@ -93,8 +94,12 @@ test("passive_investor_profile: os 3 valores do backend fazem ida e volta", () =
 test("o CAEP deduz-se do prazo: mais de 12 meses é superior a um ano", () => {
   assert.equal(caepFromTerm(12), "Menos de 1 ano");
   assert.equal(caepFromTerm(13), "Mais de 1 ano");
-  assert.equal(suggestedPassiveTax("Empresa", 6), 19);
-  assert.equal(suggestedPassiveTax("Empresa", 18), 0);
+  assert.equal(suggestedPassiveTax("Empresa", 6), 0);
+  assert.equal(suggestedPassiveTax("Empresa", 12), 0);
+  assert.equal(suggestedPassiveTax("Empresa", 18), 19);
+  assert.equal(effectivePassiveTax("Empresa", 12, 19), 0);
+  assert.equal(effectivePassiveTax("Empresa", 13, 15), 15);
+  assert.equal(effectivePassiveTax("Particular", 6, 28), 28);
   assert.equal(suggestedPassiveTax("Particular", 18), 28);
 });
 

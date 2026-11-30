@@ -57,9 +57,20 @@ export function caepFromTerm(termMonths: number): CaepTerm {
   return termMonths > 12 ? "Mais de 1 ano" : "Menos de 1 ano";
 }
 
-/** Imposto sugerido para o investidor passivo: particular paga IRS; empresa paga IRC conforme o CAEP (pelo prazo). */
+/** Uma empresa com prazo até 12 meses não paga imposto sobre a sua parte (regra do cliente; igual ao backend). */
+export function passiveTaxLocked(kind: InvestorKind, termMonths: number): boolean {
+  return kind === "Empresa" && termMonths <= 12;
+}
+
+/** Imposto sugerido para o investidor passivo: particular paga IRS; empresa paga 0% até 12 meses e IRC acima disso. */
 export function suggestedPassiveTax(kind: InvestorKind, termMonths: number): number {
-  return taxRate(kind, caepFromTerm(termMonths));
+  if (kind === "Particular") return IRS_RATE;
+  return passiveTaxLocked(kind, termMonths) ? 0 : IRC_RATE;
+}
+
+/** O imposto que se aplica de facto: 0% quando a regra o fixa, senão o valor (editável) da oportunidade. */
+export function effectivePassiveTax(kind: InvestorKind, termMonths: number, tax: number): number {
+  return passiveTaxLocked(kind, termMonths) ? 0 : tax;
 }
 
 /** Aplica uma taxa (em %) a um lucro, em cêntimos e cortado ao cêntimo como na folha do cliente. Um prejuízo não paga. */
