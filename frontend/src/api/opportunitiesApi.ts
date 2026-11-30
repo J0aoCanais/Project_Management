@@ -3,7 +3,7 @@ import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
 import { IRC_RATE, IRS_RATE, type PassiveInvestorProfile } from "../lib/taxRules";
 import { ApiError, apiFetch } from "./client";
 import * as store from "./fixtures/opportunitiesStore";
-import { listLeads } from "./leadsApi";
+import { getLead, listLeads } from "./leadsApi";
 import { listZones } from "./zonesApi";
 
 // Oportunidades: endpoints do Flask em /api/opportunities (ver docs/api/opportunities.md).
@@ -323,8 +323,14 @@ export async function getOpportunityOptions(): Promise<OpportunityOptions> {
 /** Converte uma lead (com imóvel) em oportunidade. Os dados do imóvel alterados no formulário são gravados no imóvel. */
 export async function createOpportunity(input: NewOpportunity): Promise<OpportunityDetail> {
   if (!input.leadId) throw new ApiError(422, "Escolha a lead de origem: uma oportunidade é criada a partir de uma lead com imóvel.");
-  const created = await apiFetch<ApiSummary>("/opportunities/", { method: "POST", body: JSON.stringify({ lead_id: input.leadId }) });
-  await saveProperty(created.property.id, input).catch(() => undefined);
+  // Primeiro grava no imóvel da lead o que foi escrito (morada, preços…): a oportunidade copia daí o preço de compra e o de venda.
+  const lead = await getLead(input.leadId);
+  if (!lead.property) throw new ApiError(422, "Esta lead ainda não tem imóvel. Crie o imóvel na lead antes de a converter.");
+  await saveProperty(lead.property.id, input);
+  const created = await apiFetch<ApiSummary>("/opportunities/", { method: "POST", body: JSON.stringify({ lead_id: input.leadId }) }).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 409) throw new ApiError(409, "Esta lead já foi convertida numa oportunidade.");
+    throw error;
+  });
   return getOpportunity(created.id);
 }
 
