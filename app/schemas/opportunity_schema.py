@@ -73,7 +73,8 @@ def compute_financials(
     other_costs_total,
     active_investor_percentage,
     passive_investor_profile,
-    passive_investor_tax
+    passive_investor_tax,
+    short_version=False
 ):
     """
     Calculates the estimated financial breakdown of an opportunity.
@@ -113,6 +114,9 @@ def compute_financials(
         passive_investor_margin:
             Remaining estimated margin allocated to passive investors,
             after applying the applicable passive investor tax.
+        
+        short_version:
+            Return only the profit value.
 
     Returns:
         dict | None: Financial breakdown containing monetary values
@@ -137,6 +141,9 @@ def compute_financials(
     other = d(other_costs_total)
     investment = d(purchase_price) + taxes_and_fees + d(work_cost) + commission + other
     margin = (sale - investment) * (100-irc)/100
+    if short_version: 
+        return q(margin)
+
     roi = margin / investment if investment else None
     
     annualized_roi = None
@@ -479,15 +486,23 @@ class OpportunityListItemSchema(Schema):
         return (datetime.now(timezone.utc) - obj.phase_entered_at).days
 
     def get_profit(self, obj):
-        if obj.expected_sale_price is None or obj.purchase_price is None:
-            return Decimal("0.0")
-        
-        #Calculate profit and apply irc if defined
-        profit = obj.expected_sale_price - obj.purchase_price
-        if obj.irc is not None:
-            profit *= Decimal(100 - obj.irc) / Decimal(100)
-        
-        return profit.quantize(Decimal("0.01"))
+        return compute_financials(
+            purchase_price=obj.purchase_price,
+            imt=obj.imt,
+            stamp_tax=obj.stamp_tax,
+            registry_costs=obj.registry_costs,
+            work_cost=obj.work_cost,
+            expected_sale_price=obj.expected_sale_price,
+            irc=obj.irc,
+            commission_percentage=obj.commission_percentage,
+            commission_vat_percentage=obj.commission_vat_percentage,
+            term_months=obj.term_months,
+            other_costs_total=sum((Decimal(str(c.cost)) for c in obj.other_costs), Decimal("0")),
+            active_investor_percentage = obj.active_investor_percentage,
+            passive_investor_profile=obj.passive_investor_profile,
+            passive_investor_tax=obj.passive_investor_tax,
+            short_version=True
+        )
     
 
 class OpportunitySummarySchema(Schema):

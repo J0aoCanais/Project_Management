@@ -16,11 +16,11 @@ function DealCard({ card, phases, onMove }: Props) {
       title={card.title}
       subtitle={card.zone}
       badge={card.typology}
-      primaryLabel="Preço pedido"
+      primaryLabel="Preço de compra"
       primaryValue={card.askingPrice}
-      secondaryLabel="Venda expectada"
+      secondaryLabel="Preço expectado"
       secondaryValue={card.vvr}
-      marginLabel="Lucro estimado"
+      marginLabel="Margem prevista (após IRC)"
       marginValue={card.estimatedProfit}
       phaseIndex={card.phaseIndex}
       daysInPhase={card.daysInPhase}
