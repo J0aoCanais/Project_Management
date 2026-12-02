@@ -136,6 +136,18 @@ class ConstructionWorkListItemSchema(Schema):
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
     is_overdue = fields.Function(_is_overdue)
+    deviation = fields.Method("calculate_deviation")
+
+    def calculate_deviation(self, work):
+        if work.planned_end_date and work.planned_start_date:
+            total_planned_time = work.planned_end_date - work.planned_start_date
+            deviation = (date.today() - work.planned_end_date).days
+            return {
+                "deviation": deviation,
+                "deviation_percent": deviation-total_planned_time/total_planned_time
+                }
+        else:
+            return None
  
  
 class ConstructionWorkResponseSchema(ConstructionWorkListItemSchema):
