@@ -2,11 +2,32 @@
     Base Schema for shared behaviour accross all schemaas.
 """
 
-
+from decimal import Decimal
 from marshmallow import (
     Schema,
-    pre_load
+    pre_load,
+    validate,
+    fields
 )
+
+# Limits and sanity bounds
+MAX_MONEY = Decimal("1000000000")      # 1 billion
+MAX_SHORT_TEXT = 512
+MAX_LONG_TEXT = 10_000
+
+POSITIVE_MONEY = validate.Range(min=Decimal(0), max=MAX_MONEY, min_inclusive=False)
+SIGNED_MONEY = validate.Range(min=-MAX_MONEY, max=MAX_MONEY)
+SHORT_TEXT = validate.Length(min=1, max=MAX_SHORT_TEXT)
+ID = validate.Range(min=1)
+
+
+def _money(**kwargs):
+    return fields.Decimal(places=2, as_string=True, allow_nan=False, **kwargs)
+
+
+def _id(**kwargs):
+    return fields.Integer(strict=True, validate=ID, **kwargs)
+
 
 class BaseSchema(Schema):
     """Shared behaviour: trim strings, turn blank strings into None."""

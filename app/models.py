@@ -672,6 +672,10 @@ class Operation(Base):
         secondary=operation_document, back_populates="operation"
     )
 
+    @builtins.property
+    def zone(self) -> str:
+        return self.property.zone
+
 
 # ---------------------------------------------------------------------------
 # Construction

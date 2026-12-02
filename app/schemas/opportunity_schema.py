@@ -25,8 +25,15 @@ from marshmallow import (
     pre_load
 )
 
-from .base_schema import BaseSchema
-from .properties_schema import MAX_LONG_TEXT, MAX_MONEY, PropertyResponseSchema
+from .base_schema import (
+    BaseSchema,
+    POSITIVE_MONEY,
+    MAX_LONG_TEXT,
+    ID,
+    _id,
+    _money
+)
+from .properties_schema import PropertyResponseSchema
 from .contacts_schema import  ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
 
@@ -34,18 +41,7 @@ from .phases_schema import PhaseResponseSchema
 PROPERTY_SUMMARY_FIELDS = ("id", "code", "address", "property_type", "sale_motive", "typology", "zone", "area_m2", "asking_price", "vvr", "visit_date", "notes")
 
 MAX_TERM_MONTHS = 600
-
-ID = validate.Range(min=1)
-NON_NEGATIVE_MONEY = validate.Range(min=Decimal(0), max=MAX_MONEY)
-
 ALLOWED_PASSIVE_PROFILES=["Particular", "Empresa"]
-
-def _money(**kwargs):
-    return fields.Decimal(places=2, as_string=True, allow_nan=False, **kwargs)
-
-
-def _id(**kwargs):
-    return fields.Integer(strict=True, validate=ID, **kwargs)
 
 
 def _percentage(**kwargs):
@@ -234,7 +230,7 @@ class AcquisitionCostInputSchema(BaseSchema):
     """
     id = fields.Integer(required=False, validate=ID)
     name = fields.String(required=True, allow_none=False, validate=validate.Length(min=1, max=512))
-    cost = _money(required=True, validate=NON_NEGATIVE_MONEY)
+    cost = _money(required=True, validate=POSITIVE_MONEY)
 
 
 class AcquisitionCostSchema(Schema):
@@ -302,12 +298,12 @@ class _OpportunityFields:
             applied to the commission.
     """
 
-    purchase_price = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    work_cost = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    expected_sale_price = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    imt = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    stamp_tax = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    registry_costs = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
+    purchase_price = _money(allow_none=True, validate=POSITIVE_MONEY)
+    work_cost = _money(allow_none=True, validate=POSITIVE_MONEY)
+    expected_sale_price = _money(allow_none=True, validate=POSITIVE_MONEY)
+    imt = _money(allow_none=True, validate=POSITIVE_MONEY)
+    stamp_tax = _money(allow_none=True, validate=POSITIVE_MONEY)
+    registry_costs = _money(allow_none=True, validate=POSITIVE_MONEY)
 
     term_months = fields.Integer(
         allow_none=True, strict=True, validate=validate.Range(min=1, max=MAX_TERM_MONTHS)
@@ -363,12 +359,12 @@ class OpportunityCreateSchema(_OpportunityFields, BaseSchema):
     lead_id = _id(required=True)
 
     #Load defaults for money and percentages
-    purchase_price = _money(allow_none=True, validate=NON_NEGATIVE_MONEY, load_default=0)
-    work_cost = _money(allow_none=True, validate=NON_NEGATIVE_MONEY, load_default=0)
-    expected_sale_price = _money(allow_none=True, validate=NON_NEGATIVE_MONEY)
-    imt = _money(allow_none=True, validate=NON_NEGATIVE_MONEY, load_default=0)
-    stamp_tax = _money(allow_none=True, validate=NON_NEGATIVE_MONEY, load_default=0)
-    registry_costs = _money(allow_none=True, validate=NON_NEGATIVE_MONEY, load_default=0)
+    purchase_price = _money(allow_none=True, validate=POSITIVE_MONEY, load_default=0)
+    work_cost = _money(allow_none=True, validate=POSITIVE_MONEY, load_default=0)
+    expected_sale_price = _money(allow_none=True, validate=POSITIVE_MONEY)
+    imt = _money(allow_none=True, validate=POSITIVE_MONEY, load_default=0)
+    stamp_tax = _money(allow_none=True, validate=POSITIVE_MONEY, load_default=0)
+    registry_costs = _money(allow_none=True, validate=POSITIVE_MONEY, load_default=0)
     irc = fields.Integer(allow_none=True, strict=True, validate=validate.Range(min=0, max=100), load_default=0)
     active_investor_percentage = fields.Integer(
         allow_none=True, strict=True, validate=validate.Range(min=0, max=100), load_default=0

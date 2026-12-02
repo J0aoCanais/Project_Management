@@ -11,7 +11,6 @@ Schemas for the Property resource.
 Money and areas are exchanged as DECIMAL STRINGS ("250000.00"), never floats,
 so no rounding error can creep in between the API and the React app."""
 
-from datetime import datetime, timezone
 from decimal import Decimal
 
 from marshmallow import (
@@ -24,44 +23,26 @@ from marshmallow import (
     pre_load
 )
 
-from .phases_schema import PhaseResponseSchema
+from .base_schema import (
+    BaseSchema,
+    MAX_SHORT_TEXT,
+    MAX_LONG_TEXT,
+    POSITIVE_MONEY,
+    SIGNED_MONEY,
+    SHORT_TEXT,
+    _money
+)
 from .zones_schema import ZoneResponseSchema
-
-class BaseSchema(Schema):
-    """Shared behaviour: trim strings, turn blank strings into None."""
- 
-    class Meta:
-        unknown = "raise"  # reject unexpected fields explicitly
- 
-    @pre_load
-    def normalise_strings(self, data, **kwargs):
-        if not isinstance(data, dict):
-            return data  # let marshmallow report the type error
-        cleaned = {}
-        for key, value in data.items():
-            if isinstance(value, str):
-                value = value.strip()
-                field = self.fields.get(key)
-                if value == "" and field is not None and field.allow_none:
-                    value = None
-            cleaned[key] = value
-        return cleaned
-
 
 # --------------------------------------------------------------------------- #
 # Limits (sanity bounds, not business rules; tune to your market)
 # --------------------------------------------------------------------------- #
-MAX_MONEY = Decimal("1000000000")      # 1 billion
+
 MAX_AREA_M2 = Decimal("1000000")       # 100 hectares
 MIN_CONSTRUCTION_YEAR = 1800
-MAX_SHORT_TEXT = 512
-MAX_LONG_TEXT = 10_000
 MAX_URL = 2048
 
-POSITIVE_MONEY = validate.Range(min=Decimal(0), max=MAX_MONEY, min_inclusive=False)
-SIGNED_MONEY = validate.Range(min=-MAX_MONEY, max=MAX_MONEY)
 POSITIVE_AREA = validate.Range(min=Decimal(0), max=MAX_AREA_M2, min_inclusive=False)
-SHORT_TEXT = validate.Length(min=1, max=MAX_SHORT_TEXT)
 
 # Pipeline stage of a property (computed, read-only).
 STAGES = ("lead", "opportunity", "operation")
@@ -74,9 +55,6 @@ def property_stage(obj):
     if getattr(obj, "opportunity", None) is not None:
         return "opportunity"
     return "lead"
-
-def _money(**kwargs):
-    return fields.Decimal(places=2, as_string=True, allow_nan=False, **kwargs)
 
 
 def _area(**kwargs):
