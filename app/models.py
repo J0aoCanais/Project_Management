@@ -297,6 +297,7 @@ class InvestorProfile(Base):
     __tablename__ = "investor_profile"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    type: Mapped[str] = mapped_column(String(512), nullable=False)
     available_capital: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     risk_profile: Mapped[Optional[str]] = mapped_column(String(512))
     min_amount: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))

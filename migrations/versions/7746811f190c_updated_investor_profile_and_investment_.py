@@ -47,6 +47,7 @@ def upgrade():
         batch_op.drop_column('contact_id')
 
     with op.batch_alter_table('investor_profile', schema=None) as batch_op:
+        sa.Column('type', sa.String(length=512), nullable=False),
         batch_op.add_column(sa.Column('notes', sa.Text(), nullable=True))
         batch_op.drop_column('preferred_zones')
 
@@ -58,6 +59,7 @@ def downgrade():
     with op.batch_alter_table('investor_profile', schema=None) as batch_op:
         batch_op.add_column(sa.Column('preferred_zones', sa.TEXT(), autoincrement=False, nullable=True))
         batch_op.drop_column('notes')
+        batch_op.drop_column('type')
 
     with op.batch_alter_table('investment', schema=None) as batch_op:
         batch_op.add_column(sa.Column('contact_id', sa.BIGINT(), autoincrement=False, nullable=False))
