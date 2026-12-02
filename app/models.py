@@ -58,6 +58,13 @@ financial_movement_document = Table(
     Column("document_id", BigInteger, ForeignKey("document.id"), primary_key=True),
 )
 
+investor_preferred_zone = Table(
+    "investor_preferred_zone",
+    Base.metadata,
+    Column("investor_id", BigInteger, ForeignKey("investor_profile.id"), primary_key=True),
+    Column("zone_id", BigInteger, ForeignKey("zone.id"), primary_key=True)
+)
+
 investment_document = Table(
     "investment_document",
     Base.metadata,
@@ -224,7 +231,6 @@ class Contact(Base):
     # relationships
     opportunities: Mapped[List["Opportunity"]] = relationship(back_populates="contact")
     operations: Mapped[List["Operation"]] = relationship(back_populates="contact")
-    investments: Mapped[List["Investment"]] = relationship(back_populates="contact")
     investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
         back_populates="contact", uselist=False
     )
@@ -243,9 +249,6 @@ class Contact(Base):
     )
     documents: Mapped[List["Document"]] = relationship(
         secondary=contact_document, back_populates="contact"
-    )
-    construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
-        secondary=contact_construction_budget_item, back_populates="contact"
     )
 
 
@@ -268,7 +271,9 @@ class Zone(Base):
 
     contacts: Mapped[List["Contact"]] = relationship(back_populates="zone", passive_deletes=True)
     properties: Mapped[List["Property"]] = relationship(back_populates="zone", passive_deletes=True)
-
+    investors: Mapped[List["InvestorProfile"]] = relationship(
+        secondary=investor_preferred_zone, back_populates="preferred_zones"
+    )
 
 class User(UserMixin, Base):
     __tablename__ = "users"
@@ -292,18 +297,26 @@ class InvestorProfile(Base):
     __tablename__ = "investor_profile"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    available_capital: Mapped[Optional[float]] = mapped_column(Float(8))
+    available_capital: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     risk_profile: Mapped[Optional[str]] = mapped_column(String(512))
-    preferred_zones: Mapped[Optional[str]] = mapped_column(Text)
-    min_amount: Mapped[Optional[float]] = mapped_column(Float(8))
-    max_amount: Mapped[Optional[float]] = mapped_column(Float(8))
+    min_amount: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    max_amount: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     preferred_terms: Mapped[Optional[str]] = mapped_column(Text)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
     relation_status: Mapped[str] = mapped_column(String(512), nullable=False)
     contact_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("contact.id"), nullable=False, unique=True
     )
 
     contact: Mapped["Contact"] = relationship(back_populates="investor_profile")
+    preferred_zones: Mapped[List["Zone"]] = relationship(
+        secondary=investor_preferred_zone, back_populates="investors"
+    )
+
+    investments: Mapped[List["Investment"]] = relationship(back_populates="contact") 
+    construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
+        secondary=contact_construction_budget_item, back_populates="contact"
+    )
 
 
 class AuditLog(Base):
@@ -688,11 +701,11 @@ class ConstructionBudgetItem(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     category_name: Mapped[str] = mapped_column(String(512), nullable=False)
-    budgeted_value: Mapped[Optional[float]] = mapped_column(Float(8))
-    contracted_value: Mapped[Optional[float]] = mapped_column(Float(8))
-    executed_value: Mapped[Optional[float]] = mapped_column(Float(8))
-    invoiced_value: Mapped[Optional[float]] = mapped_column(Float(8))
-    paid_value: Mapped[Optional[float]] = mapped_column(Float(8))
+    budgeted_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    contracted_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    executed_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    invoiced_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    paid_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     construction_work_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("construction_work.id"), nullable=False
     )
@@ -712,6 +725,7 @@ class ConstructionBudgetItem(Base):
     documents: Mapped[List["Document"]] = relationship(
         secondary=construction_budget_item_document,
         back_populates="construction_budget_item",
+        uselist=False,
     )
 
 
@@ -723,11 +737,12 @@ class Investment(Base):
     __tablename__ = "investment"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    committed_value: Mapped[Optional[float]] = mapped_column(Float(8))
-    participation_percentage: Mapped[Optional[float]] = mapped_column(Float(8))
+    committed_value: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    participation_percentage: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     return_type: Mapped[Optional[str]] = mapped_column(String(512))
-    return_rate: Mapped[Optional[float]] = mapped_column(Float(8))
+    return_rate: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     agreement_date: Mapped[Optional[date]] = mapped_column(Date)
+    profit_division: Mapped[int] = mapped_column(Integer)
     contact_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("contact.id"), nullable=False
     )
@@ -762,7 +777,7 @@ class FinancialMovement(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     type: Mapped[str] = mapped_column(String(512), nullable=False)
-    amount: Mapped[float] = mapped_column(Float(8), nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     expected_date: Mapped[Optional[date]] = mapped_column(Date)
     effective_date: Mapped[Optional[date]] = mapped_column(Date)
     notes: Mapped[Optional[str]] = mapped_column(Text)
@@ -804,7 +819,7 @@ class Financing(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(512), nullable=False)
-    amount: Mapped[Optional[float]] = mapped_column(Float(8))
+    amount: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
 
     financial_movements: Mapped[List["FinancialMovement"]] = relationship(
         secondary=financing_financial_movement, back_populates="financing"
