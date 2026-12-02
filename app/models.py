@@ -309,6 +309,8 @@ class InvestorProfile(Base):
         BigInteger, ForeignKey("contact.id"), nullable=False, unique=True
     )
 
+    deleted_at: Mapped[Optional[DateTime]] = mapped_column(DateTime(timezone=True))
+
     contact: Mapped["Contact"] = relationship(back_populates="investor_profile")
     preferred_zones: Mapped[List["Zone"]] = relationship(
         secondary=investor_preferred_zone, back_populates="investors"
@@ -635,6 +637,7 @@ class Operation(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(512), nullable=False)
     real_purchase_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    total_investment: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=False)
     advertised_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     final_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     sale_deed_date: Mapped[Optional[date]] = mapped_column(Date)

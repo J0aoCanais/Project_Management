@@ -47,7 +47,7 @@ def upgrade():
         batch_op.drop_column('contact_id')
 
     with op.batch_alter_table('investor_profile', schema=None) as batch_op:
-        sa.Column('type', sa.String(length=512), nullable=False),
+        batch_op.add_column(sa.Column('type', sa.String(length=512), nullable=False)),
         batch_op.add_column(sa.Column('notes', sa.Text(), nullable=True))
         batch_op.drop_column('preferred_zones')
 
