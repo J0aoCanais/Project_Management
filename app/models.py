@@ -173,10 +173,10 @@ construction_budget_item_financial_movement = Table(
     Column("financial_movement_id", BigInteger, ForeignKey("financial_movement.id"), primary_key=True),
 )
 
-contact_construction_budget_item = Table(
-    "contact_construction_budget_item",
+investor_construction_budget_item = Table(
+    "investor_construction_budget_item",
     Base.metadata,
-    Column("contact_id", BigInteger, ForeignKey("contact.id"), nullable=False),
+    Column("investor_profile_id", BigInteger, ForeignKey("investor_profile.id"), nullable=False),
     Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
 )
 
@@ -313,9 +313,9 @@ class InvestorProfile(Base):
         secondary=investor_preferred_zone, back_populates="investors"
     )
 
-    investments: Mapped[List["Investment"]] = relationship(back_populates="contact") 
+    investments: Mapped[List["Investment"]] = relationship(back_populates="investor_profile") 
     construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
-        secondary=contact_construction_budget_item, back_populates="contact"
+        secondary=investor_construction_budget_item, back_populates="investor_profile"
     )
 
 
@@ -717,8 +717,8 @@ class ConstructionBudgetItem(Base):
         secondary=construction_budget_item_financial_movement,
         back_populates="construction_budget_item",
     )
-    contact: Mapped[Optional["Contact"]] = relationship(
-        secondary=contact_construction_budget_item,
+    investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
+        secondary=investor_construction_budget_item,
         back_populates="construction_budget_items",
         uselist=False,
     )
@@ -743,14 +743,14 @@ class Investment(Base):
     return_rate: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     agreement_date: Mapped[Optional[date]] = mapped_column(Date)
     profit_division: Mapped[int] = mapped_column(Integer)
-    contact_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("contact.id"), nullable=False
+    investor_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("investor_profile.id"), nullable=False
     )
     operation_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("operation.id"), nullable=False
     )
 
-    contact: Mapped["Contact"] = relationship(back_populates="investments")
+    investor_profile: Mapped["InvestorProfile"] = relationship(back_populates="investments")
     operation: Mapped["Operation"] = relationship(back_populates="investments")
     financial_movements: Mapped[List["FinancialMovement"]] = relationship(
         secondary=financial_movement_investment, back_populates="investment"

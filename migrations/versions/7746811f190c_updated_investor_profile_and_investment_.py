@@ -1,8 +1,8 @@
 """Updated investor profile and investment tables
 
-Revision ID: 180a1ac6f44c
+Revision ID: 7746811f190c
 Revises: ef596cd9cbf9
-Create Date: 2026-12-02 16:37:07.261261
+Create Date: 2026-12-02 16:47:22.513629
 
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = '180a1ac6f44c'
+revision = '7746811f190c'
 down_revision = 'ef596cd9cbf9'
 branch_labels = None
 depends_on = None
@@ -25,6 +25,14 @@ def upgrade():
     sa.ForeignKeyConstraint(['zone_id'], ['zone.id'], ),
     sa.PrimaryKeyConstraint('investor_id', 'zone_id')
     )
+    op.create_table('investor_construction_budget_item',
+    sa.Column('investor_profile_id', sa.BigInteger(), nullable=False),
+    sa.Column('construction_budget_item_id', sa.BigInteger(), nullable=False),
+    sa.ForeignKeyConstraint(['construction_budget_item_id'], ['construction_budget_item.id'], ),
+    sa.ForeignKeyConstraint(['investor_profile_id'], ['investor_profile.id'], ),
+    sa.PrimaryKeyConstraint('construction_budget_item_id')
+    )
+    op.drop_table('contact_construction_budget_item')
     with op.batch_alter_table('financial_movement', schema=None) as batch_op:
         batch_op.alter_column('amount',
                existing_type=sa.REAL(),
@@ -33,6 +41,10 @@ def upgrade():
 
     with op.batch_alter_table('investment', schema=None) as batch_op:
         batch_op.add_column(sa.Column('profit_division', sa.Integer(), nullable=False))
+        batch_op.add_column(sa.Column('investor_id', sa.BigInteger(), nullable=False))
+        batch_op.drop_constraint(batch_op.f('investment_contact_id_fkey'), type_='foreignkey')
+        batch_op.create_foreign_key('investment_investor_profile_id_fkey', 'investor_profile', ['investor_id'], ['id'])
+        batch_op.drop_column('contact_id')
 
     with op.batch_alter_table('investor_profile', schema=None) as batch_op:
         batch_op.add_column(sa.Column('notes', sa.Text(), nullable=True))
@@ -48,6 +60,10 @@ def downgrade():
         batch_op.drop_column('notes')
 
     with op.batch_alter_table('investment', schema=None) as batch_op:
+        batch_op.add_column(sa.Column('contact_id', sa.BIGINT(), autoincrement=False, nullable=False))
+        batch_op.drop_constraint('investment_investor_profile_id_fkey', type_='foreignkey')
+        batch_op.create_foreign_key(batch_op.f('investment_contact_id_fkey'), 'contact', ['contact_id'], ['id'])
+        batch_op.drop_column('investor_id')
         batch_op.drop_column('profit_division')
 
     with op.batch_alter_table('financial_movement', schema=None) as batch_op:
@@ -56,5 +72,13 @@ def downgrade():
                type_=sa.REAL(),
                existing_nullable=False)
 
+    op.create_table('contact_construction_budget_item',
+    sa.Column('contact_id', sa.BIGINT(), autoincrement=False, nullable=False),
+    sa.Column('construction_budget_item_id', sa.BIGINT(), autoincrement=False, nullable=False),
+    sa.ForeignKeyConstraint(['construction_budget_item_id'], ['construction_budget_item.id'], name=op.f('contact_construction_budget_it_construction_budget_item_id_fkey')),
+    sa.ForeignKeyConstraint(['contact_id'], ['contact.id'], name=op.f('contact_construction_budget_item_contact_id_fkey')),
+    sa.PrimaryKeyConstraint('construction_budget_item_id', name=op.f('contact_construction_budget_item_pkey'))
+    )
+    op.drop_table('investor_construction_budget_item')
     op.drop_table('investor_preferred_zone')
     # ### end Alembic commands ###
