@@ -327,26 +327,15 @@ def update_work_item(work_id, item_id):
 
         if "contact_id" in data:
             contact_id = data.pop("contact_id")
-            if contact_id is None:
-                print("THIS shouldnt happen")
-                item.contact = None
-            else:
+            if item.contact.id != contact_id:
                 contact = db.session.get(Contact, contact_id)
                 if contact is None or contact.deleted_at is not None:
                     return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
-                item.contact = contact
+                
+                item.contact = contact                                                  
 
         for field, value in data.items():
             setattr(item, field, value)
-
-        #TODO: change this into update schema
-        # try:
-        #     check_work_dates(
-        #         item.planned_start_date, item.planned_end_date,
-        #         item.real_start_date, item.real_end_date,
-        #     )
-        # except ValidationError as err:
-        #     return _fail(err.messages, HTTPStatus.BAD_REQUEST)
 
         db.session.commit()
 
@@ -393,3 +382,4 @@ def delete_work_item(work_id, item_id):
         db.session.rollback()
         logger.exception("Failed to delete item %s of work %s", item_id, work_id)
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+    
