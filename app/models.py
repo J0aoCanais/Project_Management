@@ -173,10 +173,10 @@ construction_budget_item_financial_movement = Table(
     Column("financial_movement_id", BigInteger, ForeignKey("financial_movement.id"), primary_key=True),
 )
 
-investor_construction_budget_item = Table(
-    "investor_construction_budget_item",
+contact_construction_budget_item = Table(
+    "contact_construction_budget_item",
     Base.metadata,
-    Column("investor_profile_id", BigInteger, ForeignKey("investor_profile.id"), nullable=False),
+    Column("contact_id", BigInteger, ForeignKey("contact.id"), nullable=False),
     Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
 )
 
@@ -324,9 +324,6 @@ class InvestorProfile(Base):
     )
 
     investments: Mapped[List["Investment"]] = relationship(back_populates="investor_profile") 
-    construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
-        secondary=investor_construction_budget_item, back_populates="investor_profile"
-    )
 
 
 class AuditLog(Base):
@@ -644,7 +641,7 @@ class Operation(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(512), nullable=False)
     real_purchase_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
-    total_investment: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=False)
+    total_investment: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     advertised_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     final_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     sale_deed_date: Mapped[Optional[date]] = mapped_column(Date)
@@ -702,6 +699,7 @@ class ConstructionWork(Base):
         BigInteger, ForeignKey("operation.id"), nullable=False
     )
     notes: Mapped[Optional[str]] = mapped_column(Text)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     operation: Mapped["Operation"] = relationship(back_populates="construction_works")
     budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
@@ -739,8 +737,8 @@ class ConstructionBudgetItem(Base):
         secondary=construction_budget_item_financial_movement,
         back_populates="construction_budget_item",
     )
-    investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
-        secondary=investor_construction_budget_item,
+    contact: Mapped[Optional["Contact"]] = relationship(
+        secondary=contact_construction_budget_item,
         back_populates="construction_budget_items",
         uselist=False,
     )
