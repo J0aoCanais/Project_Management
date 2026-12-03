@@ -25,5 +25,5 @@ from .zones_schema import ZoneResponseSchema
 
 class ShortOperationResponse(Schema):
     id = fields.Integer()
-    zone = fields.Nested(ZoneResponseSchema(only="name"))
+    zone = fields.Nested(ZoneResponseSchema(only=("name",)))
     code = fields.String()

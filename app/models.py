@@ -703,6 +703,8 @@ class ConstructionWork(Base):
         secondary=construction_work_document, back_populates="construction_work"
     )
 
+    #TODO: add deleted at; remove status?; add notes;
+
 
 class ConstructionBudgetItem(Base):
     __tablename__ = "construction_budget_item"

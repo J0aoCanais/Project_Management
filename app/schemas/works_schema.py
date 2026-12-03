@@ -37,6 +37,8 @@ from .base_schema import (
     POSITIVE_MONEY,
     MAX_MONEY,
     MAX_SHORT_TEXT,
+    SHORT_TEXT,
+    _id,
     _money
 )
 from .operations_schema import ShortOperationResponse
@@ -125,6 +127,43 @@ def _is_overdue(work):
 # --------------------------------------------------------------------------- #
 # Construction work: output
 # --------------------------------------------------------------------------- #
+class ConstructionWorkListQuerySchema(BaseSchema):
+    """
+    Schema for filtering and paginating the work list.
+
+    All query parameters are optional. Unknown query parameters are excluded.
+
+    Attributes:
+        q (str | None): Search term used to filter works by
+            name or property code.
+            Must contain between 2 and 512 characters.
+            Defaults to None.
+
+        state (str | None): State of a work.
+            Must be one of ALLOWED_WORK_STATES. Defaults to None.
+
+        operation_id (id | None): ID of an operation.
+            Must be a valid ID. Defaults to None.
+
+        page (int): Page number for pagination.
+            Must be at least 1. Defaults to 1.
+
+        per_page (int): Number of opportunities returned per page.
+            Must be at least 1. Defaults to 20.
+    """
+
+    class Meta:
+        unknown = EXCLUDE
+
+    q = fields.String(load_default=None, validate=validate.Length(min=2, max=512))
+
+    state = fields.Integer(load_default=None, validate=validate.OneOf(ALLOWED_WORK_STATES))
+    operation_id = _id(load_default=None)
+
+    page = fields.Integer(load_default=1, validate=validate.Range(min=1))
+    per_page = fields.Integer(load_default=20, validate=validate.Range(min=1))
+
+
 class ConstructionWorkListItemSchema(Schema):
     id = fields.Integer()
     operation_id = fields.Integer()
@@ -139,12 +178,13 @@ class ConstructionWorkListItemSchema(Schema):
     deviation = fields.Method("calculate_deviation")
 
     def calculate_deviation(self, work):
+        #TODO: check for completed state. calculate accordingly
         if work.planned_end_date and work.planned_start_date:
-            total_planned_time = work.planned_end_date - work.planned_start_date
+            total_planned_time = (work.planned_end_date - work.planned_start_date).days
             deviation = (date.today() - work.planned_end_date).days
             return {
-                "deviation": deviation,
-                "deviation_percent": deviation-total_planned_time/total_planned_time
+                "deviation_days": deviation,
+                "deviation_percent": _q(_d((total_planned_time+deviation)/total_planned_time*100))
                 }
         else:
             return None
