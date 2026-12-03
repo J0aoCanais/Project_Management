@@ -176,7 +176,7 @@ construction_budget_item_financial_movement = Table(
 contact_construction_budget_item = Table(
     "contact_construction_budget_item",
     Base.metadata,
-    Column("contact_id", BigInteger, ForeignKey("contact.id"), nullable=False),
+    Column("contact_id", BigInteger, ForeignKey("contact.id"), primary_key=True),
     Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
 )
 
@@ -723,6 +723,7 @@ class ConstructionBudgetItem(Base):
     planned_end_date: Mapped[Optional[date]] = mapped_column(Date)
     real_start_date: Mapped[Optional[date]] = mapped_column(Date)
     real_end_date: Mapped[Optional[date]] = mapped_column(Date)
+    completion_percentage: Mapped[Optional[int]] = mapped_column(Integer)
 
     construction_work: Mapped["ConstructionWork"] = relationship(
         back_populates="budget_items"
@@ -738,8 +739,7 @@ class ConstructionBudgetItem(Base):
     )
     documents: Mapped[List["Document"]] = relationship(
         secondary=construction_budget_item_document,
-        back_populates="construction_budget_item",
-        uselist=False,
+        back_populates="construction_budget_item"
     )
 
 
