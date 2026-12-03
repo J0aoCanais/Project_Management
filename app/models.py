@@ -180,13 +180,6 @@ contact_construction_budget_item = Table(
     Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
 )
 
-contact_construction_budget_item = Table(
-    "contact_construction_budget_item",
-    Base.metadata,
-    Column("contact_id", BigInteger, ForeignKey("contact.id"), nullable=False),
-    Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
-)
-
 financial_movement_investment = Table(
     "financial_movement_investment",
     Base.metadata,
@@ -256,6 +249,9 @@ class Contact(Base):
     )
     documents: Mapped[List["Document"]] = relationship(
         secondary=contact_document, back_populates="contact"
+    )
+    construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
+        secondary=contact_construction_budget_item, back_populates="contact"
     )
 
 
@@ -709,8 +705,6 @@ class ConstructionWork(Base):
         secondary=construction_work_document, back_populates="construction_work"
     )
 
-    #TODO: add deleted at; remove status?; add notes;
-
 
 class ConstructionBudgetItem(Base):
     __tablename__ = "construction_budget_item"
@@ -736,11 +730,6 @@ class ConstructionBudgetItem(Base):
     financial_movements: Mapped[List["FinancialMovement"]] = relationship(
         secondary=construction_budget_item_financial_movement,
         back_populates="construction_budget_item",
-    )
-    contact: Mapped[Optional["Contact"]] = relationship(
-        secondary=contact_construction_budget_item,
-        back_populates="construction_budget_items",
-        uselist=False,
     )
     contact: Mapped[Optional["Contact"]] = relationship(
         secondary=contact_construction_budget_item,
