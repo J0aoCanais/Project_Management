@@ -250,6 +250,9 @@ class Contact(Base):
     documents: Mapped[List["Document"]] = relationship(
         secondary=contact_document, back_populates="contact"
     )
+    construction_budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
+        secondary=contact_construction_budget_item, back_populates="contact"
+    )
 
 
 class Role(Base):
