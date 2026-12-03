@@ -42,6 +42,7 @@ from .base_schema import (
     _money
 )
 from .operations_schema import ShortOperationResponse
+from .contacts_schema import ContactResponseSchema
 
 ALLOWED_WORK_STATES = ("Planeada", "Em curso", "Atrasada", "Concluída")
 INITIAL_WORK_STATE = "Planeada"
@@ -119,7 +120,7 @@ def _is_overdue(work):
     return (
         work.planned_end_date is not None
         and work.real_end_date is None
-        and work.state not in CLOSED_WORK_STATE
+        and work.state != CLOSED_WORK_STATE
         and work.planned_end_date < date.today()
     )
 
@@ -157,11 +158,11 @@ class ConstructionWorkListQuerySchema(BaseSchema):
 
     q = fields.String(load_default=None, validate=validate.Length(min=2, max=512))
 
-    state = fields.Integer(load_default=None, validate=validate.OneOf(ALLOWED_WORK_STATES))
+    state = fields.String(load_default=None, validate=validate.OneOf(ALLOWED_WORK_STATES))
     operation_id = _id(load_default=None)
 
     page = fields.Integer(load_default=1, validate=validate.Range(min=1))
-    per_page = fields.Integer(load_default=20, validate=validate.Range(min=1))
+    per_page = fields.Integer(load_default=20, validate=validate.Range(min=1, max=100))
 
 
 class ConstructionWorkListItemSchema(Schema):
@@ -176,16 +177,30 @@ class ConstructionWorkListItemSchema(Schema):
     real_end_date = fields.Date(allow_none=True)
     is_overdue = fields.Function(_is_overdue)
     deviation = fields.Method("calculate_deviation")
+    budget = fields.Method("get_budget")
+    executed_percentage = fields.Method("get_executed_percentage")
+    
+    def get_budget(self, work):
+        return _q(sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0")))
+
+    def get_executed_percentage(self, work):
+        budgeted = sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0"))
+        if not budgeted:
+            return None
+        executed = sum((_d(i.executed_value) for i in work.budget_items), Decimal("0"))
+        return _q(executed / budgeted * 100)
 
     def calculate_deviation(self, work):
         #TODO: check for completed state. calculate accordingly
         if work.planned_end_date and work.planned_start_date:
             total_planned_time = (work.planned_end_date - work.planned_start_date).days
             deviation = (date.today() - work.planned_end_date).days
-            return {
-                "deviation_days": deviation,
-                "deviation_percent": _q(_d((total_planned_time+deviation)/total_planned_time*100))
-                }
+            percent = (
+                _q(_d(total_planned_time + deviation) / _d(total_planned_time) * 100)
+                if total_planned_time
+                else None
+            )
+            return {"deviation_days": deviation, "deviation_percent": percent}
         else:
             return None
  
@@ -200,8 +215,119 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
     These trigger lazy loads: use for ONE work, never for lists.
 
     """
-    
+    notes = fields.String(allow_none=True)
+    planned_duration_days = fields.Method("get_planned_duration_days")
     budget_totals = fields.Method("get_budget_totals")
+    
+    def get_planned_duration_days(self, work):
+        if work.planned_start_date and work.planned_end_date:
+            return (work.planned_end_date - work.planned_start_date).days
+        return None
  
     def get_budget_totals(self, work):
         return compute_budget_totals(work.budget_items)
+    
+
+class ConstructionBudgetItemResponseSchema(Schema):
+    id = fields.Integer()
+    category_name = fields.String()
+    contact = fields.Nested(ContactResponseSchema(only=("id", "name")), allow_none=True)
+    budgeted_value = _money(allow_none=True)
+    contracted_value = _money(allow_none=True)
+    executed_value = _money(allow_none=True)
+    invoiced_value = _money(allow_none=True)
+    paid_value = _money(allow_none=True)
+    
+    planned_start_date = fields.Date(allow_none=True)
+    planned_end_date = fields.Date(allow_none=True)
+    real_start_date = fields.Date(allow_none=True)
+    real_end_date = fields.Date(allow_none=True)
+    
+    
+class ConstructionWorkCreateSchema(BaseSchema):
+    """POST body of 'Nova obra'."""
+
+    name = fields.String(required=True, validate=validate.Length(min=1, max=512))
+    operation_id = _id(required=True)
+
+    planned_start_date = fields.Date(allow_none=True, load_default=None)
+    planned_end_date = fields.Date(allow_none=True, load_default=None)
+    real_start_date = fields.Date(allow_none=True, load_default=None)
+    real_end_date = fields.Date(allow_none=True, load_default=None)
+
+    notes = fields.String(allow_none=True, load_default=None, validate=validate.Length(max=5000))
+
+    @validates_schema
+    def _check_dates(self, data, **kwargs):
+        check_work_dates(
+            data.get("planned_start_date"), data.get("planned_end_date"),
+            data.get("real_start_date"), data.get("real_end_date"),
+        )
+
+
+class ConstructionBudgetItemCreateSchema(BaseSchema):
+    """POST body of 'Nova categoria'. The work id comes from the URL."""
+
+    category_name = fields.String(required=True, validate=validate.Length(min=1, max=512))
+    contact_id = _id(allow_none=True, load_default=None)
+
+    budgeted_value = _money(validate=POSITIVE_MONEY, load_default=0)
+    contracted_value = _money(validate=POSITIVE_MONEY, load_default=0)
+    executed_value = _money(validate=POSITIVE_MONEY, load_default=0)
+    invoiced_value = _money(validate=POSITIVE_MONEY, load_default=0)
+    paid_value = _money(validate=POSITIVE_MONEY, load_default=0)
+
+    planned_start_date = fields.Date(allow_none=True, load_default=None)
+    planned_end_date = fields.Date(allow_none=True, load_default=None)
+    real_start_date = fields.Date(allow_none=True, load_default=None)
+    real_end_date = fields.Date(allow_none=True, load_default=None)
+
+    @validates_schema
+    def _check_dates(self, data, **kwargs):
+        check_work_dates(
+            data.get("planned_start_date"), data.get("planned_end_date"),
+            data.get("real_start_date"), data.get("real_end_date"),
+        )
+
+
+class ConstructionWorkUpdateSchema(BaseSchema):
+    """PATCH body: all optional. operation_id is immutable. Dates are validated
+    in the route, on the merged values."""
+
+    name = fields.String(validate=validate.Length(min=1, max=512))
+    state = fields.String(validate=validate.OneOf(ALLOWED_WORK_STATES))
+
+    planned_start_date = fields.Date(allow_none=True)
+    planned_end_date = fields.Date(allow_none=True)
+    real_start_date = fields.Date(allow_none=True)
+    real_end_date = fields.Date(allow_none=True)
+
+    notes = fields.String(allow_none=True, validate=validate.Length(max=5000))
+
+    @validates_schema
+    def _at_least_one_field(self, data, **kwargs):
+        if not data:
+            raise ValidationError("At least one field must be provided.", field_name="_schema")
+
+
+class ConstructionBudgetItemUpdateSchema(BaseSchema):
+    """PATCH body: all optional."""
+
+    category_name = fields.String(validate=validate.Length(min=1, max=512))
+    contact_id = _id(allow_none=True)
+
+    budgeted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
+    contracted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
+    executed_value = _money(allow_none=True, validate=POSITIVE_MONEY)
+    invoiced_value = _money(allow_none=True, validate=POSITIVE_MONEY)
+    paid_value = _money(allow_none=True, validate=POSITIVE_MONEY)
+
+    planned_start_date = fields.Date(allow_none=True)
+    planned_end_date = fields.Date(allow_none=True)
+    real_start_date = fields.Date(allow_none=True)
+    real_end_date = fields.Date(allow_none=True)
+
+    @validates_schema
+    def _at_least_one_field(self, data, **kwargs):
+        if not data:
+            raise ValidationError("At least one field must be provided.", field_name="_schema")

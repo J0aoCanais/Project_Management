@@ -180,6 +180,13 @@ investor_construction_budget_item = Table(
     Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
 )
 
+contact_construction_budget_item = Table(
+    "contact_construction_budget_item",
+    Base.metadata,
+    Column("contact_id", BigInteger, ForeignKey("contact.id"), nullable=False),
+    Column("construction_budget_item_id", BigInteger, ForeignKey("construction_budget_item.id"), primary_key=True),
+)
+
 financial_movement_investment = Table(
     "financial_movement_investment",
     Base.metadata,
@@ -694,6 +701,7 @@ class ConstructionWork(Base):
     operation_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("operation.id"), nullable=False
     )
+    notes: Mapped[Optional[str]] = mapped_column(Text)
 
     operation: Mapped["Operation"] = relationship(back_populates="construction_works")
     budget_items: Mapped[List["ConstructionBudgetItem"]] = relationship(
@@ -719,6 +727,10 @@ class ConstructionBudgetItem(Base):
     construction_work_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("construction_work.id"), nullable=False
     )
+    planned_start_date: Mapped[Optional[date]] = mapped_column(Date)
+    planned_end_date: Mapped[Optional[date]] = mapped_column(Date)
+    real_start_date: Mapped[Optional[date]] = mapped_column(Date)
+    real_end_date: Mapped[Optional[date]] = mapped_column(Date)
 
     construction_work: Mapped["ConstructionWork"] = relationship(
         back_populates="budget_items"
@@ -729,6 +741,11 @@ class ConstructionBudgetItem(Base):
     )
     investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
         secondary=investor_construction_budget_item,
+        back_populates="construction_budget_items",
+        uselist=False,
+    )
+    contact: Mapped[Optional["Contact"]] = relationship(
+        secondary=contact_construction_budget_item,
         back_populates="construction_budget_items",
         uselist=False,
     )

@@ -1,3 +1,4 @@
+import logging
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from marshmallow import ValidationError
@@ -10,18 +11,41 @@ from decimal import Decimal
 from http import HTTPStatus
 
 from ..extensions import db
-from ..models import ConstructionWork, ConstructionBudgetItem, Operation
+from ..models import ConstructionWork, ConstructionBudgetItem, Contact, Operation
 from ..security import owner_required
 from ..schemas.works_schema import (
     ConstructionWorkListQuerySchema,
-    ConstructionWorkListItemSchema
+    ConstructionWorkListItemSchema,
+    ConstructionWorkDetailSchema,
+    ConstructionBudgetItemResponseSchema,
+    ConstructionBudgetItemCreateSchema,
+    ConstructionBudgetItemUpdateSchema,
+    ConstructionWorkCreateSchema,
+    ConstructionWorkResponseSchema,
+    ConstructionWorkUpdateSchema,
+    check_work_dates,
+    compute_budget_totals,
+    INITIAL_WORK_STATE,
 )
+
+logger = logging.getLogger(__name__)
 
 works_bp = Blueprint("works", __name__)
 
 work_list_schema = ConstructionWorkListQuerySchema()
 work_list_response_schema = ConstructionWorkListItemSchema()
+work_detail_schema = ConstructionWorkDetailSchema()
+budget_item_schema = ConstructionBudgetItemResponseSchema()
+budget_item_create_schema = ConstructionBudgetItemCreateSchema()
+budget_item_update_schema = ConstructionBudgetItemUpdateSchema()
+work_create_schema = ConstructionWorkCreateSchema()
+work_response_schema = ConstructionWorkResponseSchema()
+work_update_schema = ConstructionWorkUpdateSchema()
 
+def _fail(errors: dict, status: HTTPStatus):
+    """Return an error and release any row lock taken in the request."""
+    db.session.rollback()
+    return jsonify({"errors": errors}), status
 
 #--------------------------------------------
 # Read endpoints (GET)
@@ -30,21 +54,20 @@ work_list_response_schema = ConstructionWorkListItemSchema()
 @works_bp.route("/", methods=["GET"])
 @owner_required
 def get_works():
-    "Get the list of works"
-    #TODO: Retrieve all works from the database
-
+    """Lists works with search, filters and pagination"""
     try:
         params = work_list_schema.load(request.args)
     except ValidationError as error:
         return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
 
     try:
-        # base query: work + operation
+        # base query: work + operation + budget items
         stmt = (
             db.select(ConstructionWork)
             .join(ConstructionWork.operation)
             .options(
-                contains_eager(ConstructionWork.operation)
+                contains_eager(ConstructionWork.operation),
+                selectinload(ConstructionWork.budget_items),
             )
         )
         
@@ -95,57 +118,240 @@ def get_works():
         }), HTTPStatus.OK
 
     except Exception as e:
-        print(e)
+        logger.exception("Failed to list works")
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @works_bp.route("/<int:work_id>", methods=["GET"])
 @owner_required
 def get_work(work_id):
-    "Get a work"
-    #TODO: Retrieve a work by ID
+    """Work summary tab: schedule, deviation, notes and budget"""
+    try:
+        # base query: work + operation + property + budget items
+        stmt = (
+            db.select(ConstructionWork)
+            .options(
+                joinedload(ConstructionWork.operation).joinedload(Operation.property),
+                selectinload(ConstructionWork.budget_items),
+            )
+            .where(ConstructionWork.id == work_id)
+        )
+        
+        work = db.session.execute(stmt).scalars().one_or_none()
+        
+        if work is None:
+            return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
 
-    return
+        return jsonify({
+            "success": True,
+            "data": work_detail_schema.dump(work),
+        }), HTTPStatus.OK
+        
+    except Exception:
+        logger.exception("Failed to load work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @works_bp.route("/<int:work_id>/items", methods=["GET"])
 @owner_required
 def get_work_items(work_id):
-    "Get the items of a work"
-    #TODO: Retrieve all items belonging to a work
-
-    return
-
+    """Work budget tab: items by category + totals row"""
+    try:
+        if db.session.get(ConstructionWork, work_id) is None:
+            return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
+        
+        stmt = (
+            db.select(ConstructionBudgetItem)
+            .options(selectinload(ConstructionBudgetItem.contact))
+            .where(ConstructionBudgetItem.construction_work_id == work_id)
+            .order_by(ConstructionBudgetItem.id.asc())
+        )
+        
+        items = db.session.execute(stmt).scalars().all()
+        
+        return jsonify({
+            "success": True,
+            "data": [budget_item_schema.dump(i) for i in items],
+            "totals": compute_budget_totals(items),
+            "total": len(items),
+        }), HTTPStatus.OK
+    
+    except Exception:
+        logger.exception("Failed to load items of work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+        
 
 #--------------------------------------------
 # Creation and Update endpoints (POST, PATCH)
 #--------------------------------------------
 
-@works_bp.route("/add", methods=["POST"])
+@works_bp.route("/", methods=["POST"])
 @owner_required
 def create_work():
-    "Create a work"
-    #TODO: Create a new work in the database
+    """Creates a work on an operation"""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"errors": {"body": ["Request body must be a JSON object"]}}), HTTPStatus.BAD_REQUEST
 
-    return
+    try:
+        data = work_create_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        operation = db.session.get(Operation, data["operation_id"])
+        if operation is None:
+            return _fail({"operation_id": ["Operation not found"]}, HTTPStatus.BAD_REQUEST)
+
+        work = ConstructionWork(**{**data, "state": INITIAL_WORK_STATE})
+        db.session.add(work)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "data": work_response_schema.dump(work),
+        }), HTTPStatus.CREATED
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to create work")
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @works_bp.route("/<int:work_id>", methods=["PATCH"])
 @owner_required
 def update_work(work_id):
-    "Update a work"
-    #TODO: Update an existing work
+    """Updates a work (the operation cannot be changed)"""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"errors": {"body": ["Request body must be a JSON object"]}}), HTTPStatus.BAD_REQUEST
 
-    return
+    try:
+        data = work_update_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        work = db.session.get(ConstructionWork, work_id, with_for_update=True)
+        if work is None:
+            return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
+
+        for field, value in data.items():
+            setattr(work, field, value)
+
+        try:
+            check_work_dates(
+                work.planned_start_date, work.planned_end_date,
+                work.real_start_date, work.real_end_date,
+            )
+        except ValidationError as err:
+            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
+
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "data": work_response_schema.dump(work),
+        }), HTTPStatus.OK
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to update work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @works_bp.route("/<int:work_id>/items/", methods=["POST"])
 @owner_required
 def add_work_item(work_id):
-    "Add an item to a work"
-    #TODO: Create and associate a new item with the work
+    """Adds a budget item (category) to a work"""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"errors": {"body": ["Request body must be a JSON object"]}}), HTTPStatus.BAD_REQUEST
 
-    return
+    try:
+        data = budget_item_create_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        work = db.session.get(ConstructionWork, work_id)
+        if work is None:
+            return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
+
+        contact = None
+        contact_id = data.pop("contact_id")
+        if contact_id is not None:
+            contact = db.session.get(Contact, contact_id)
+            if contact is None or contact.deleted_at is not None:
+                return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+
+        item = ConstructionBudgetItem(**data, construction_work_id=work.id)
+        item.contact = contact
+        db.session.add(item)
+        db.session.commit()
+
+        return jsonify({"success": True, "data": budget_item_schema.dump(item)}), HTTPStatus.CREATED
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to add item to work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@works_bp.route("/<int:work_id>/items/<item_id>", methods=["PATCH"])
+@owner_required
+def update_work_item(work_id, item_id):
+    """Updates one budget item of a work"""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"errors": {"body": ["Request body must be a JSON object"]}}), HTTPStatus.BAD_REQUEST
+
+    try:
+        data = budget_item_update_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        item = db.session.execute(
+            db.select(ConstructionBudgetItem)
+            .where(
+                ConstructionBudgetItem.id == item_id,
+                ConstructionBudgetItem.construction_work_id == work_id,
+            )
+            .with_for_update()
+        ).scalars().one_or_none()
+        if item is None:
+            return _fail({"id": ["Item not found"]}, HTTPStatus.NOT_FOUND)
+
+        if "contact_id" in data:
+            contact_id = data.pop("contact_id")
+            if contact_id is None:
+                item.contact = None
+            else:
+                contact = db.session.get(Contact, contact_id)
+                if contact is None or contact.deleted_at is not None:
+                    return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+                item.contact = contact
+
+        for field, value in data.items():
+            setattr(item, field, value)
+
+        try:
+            check_work_dates(
+                item.planned_start_date, item.planned_end_date,
+                item.real_start_date, item.real_end_date,
+            )
+        except ValidationError as err:
+            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
+
+        db.session.commit()
+
+        return jsonify({"success": True, "data": budget_item_schema.dump(item)}), HTTPStatus.OK
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to update item %s of work %s", item_id, work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 #--------------------------------------------
@@ -159,3 +365,27 @@ def delete_work(work_id):
     #TODO: Delete a work from the database
 
     return
+
+
+@works_bp.route("/<int:work_id>/items/<int:item_id>", methods=["DELETE"])
+@owner_required
+def delete_work_item(work_id, item_id):
+    """Deletes one budget item of a work"""
+    try:
+        item = db.session.execute(
+            db.select(ConstructionBudgetItem).where(
+                ConstructionBudgetItem.id == item_id,
+                ConstructionBudgetItem.construction_work_id == work_id,
+            )
+        ).scalars().one_or_none()
+        if item is None:
+            return jsonify({"errors": {"id": ["Item not found"]}}), HTTPStatus.NOT_FOUND
+
+        db.session.delete(item)
+        db.session.commit()
+        return "", HTTPStatus.NO_CONTENT
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to delete item %s of work %s", item_id, work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
