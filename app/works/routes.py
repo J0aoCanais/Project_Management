@@ -179,7 +179,15 @@ def get_work_items(work_id):
     except Exception:
         logger.exception("Failed to load items of work %s", work_id)
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
-        
+
+
+@works_bp.route("/<int:work_id>/documents", methods=["GET"])
+@owner_required
+def get_work_documents(work_id):
+    #TODO: return documents associated with the work and it's items
+
+    return
+
 
 #--------------------------------------------
 # Creation and Update endpoints (POST, PATCH)
@@ -203,7 +211,11 @@ def create_work():
         if operation is None:
             return _fail({"operation_id": ["Operation not found"]}, HTTPStatus.BAD_REQUEST)
 
-        work = ConstructionWork(**{**data, "state": INITIAL_WORK_STATE})
+        data ={
+            **data,
+            "state": INITIAL_WORK_STATE
+        }
+        work = ConstructionWork(**data)
         db.session.add(work)
         db.session.commit()
 
@@ -239,14 +251,6 @@ def update_work(work_id):
         for field, value in data.items():
             setattr(work, field, value)
 
-        try:
-            check_work_dates(
-                work.planned_start_date, work.planned_end_date,
-                work.real_start_date, work.real_end_date,
-            )
-        except ValidationError as err:
-            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
-
         db.session.commit()
 
         return jsonify({
@@ -278,12 +282,10 @@ def add_work_item(work_id):
         if work is None:
             return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
 
-        contact = None
         contact_id = data.pop("contact_id")
-        if contact_id is not None:
-            contact = db.session.get(Contact, contact_id)
-            if contact is None or contact.deleted_at is not None:
-                return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+        contact = db.session.get(Contact, contact_id)
+        if contact is None or contact.deleted_at is not None:
+            return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
 
         item = ConstructionBudgetItem(**data, construction_work_id=work.id)
         item.contact = contact
@@ -298,7 +300,7 @@ def add_work_item(work_id):
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-@works_bp.route("/<int:work_id>/items/<item_id>", methods=["PATCH"])
+@works_bp.route("/<int:work_id>/items/<int:item_id>", methods=["PATCH"])
 @owner_required
 def update_work_item(work_id, item_id):
     """Updates one budget item of a work"""
@@ -326,6 +328,7 @@ def update_work_item(work_id, item_id):
         if "contact_id" in data:
             contact_id = data.pop("contact_id")
             if contact_id is None:
+                print("THIS shouldnt happen")
                 item.contact = None
             else:
                 contact = db.session.get(Contact, contact_id)
@@ -336,13 +339,14 @@ def update_work_item(work_id, item_id):
         for field, value in data.items():
             setattr(item, field, value)
 
-        try:
-            check_work_dates(
-                item.planned_start_date, item.planned_end_date,
-                item.real_start_date, item.real_end_date,
-            )
-        except ValidationError as err:
-            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
+        #TODO: change this into update schema
+        # try:
+        #     check_work_dates(
+        #         item.planned_start_date, item.planned_end_date,
+        #         item.real_start_date, item.real_end_date,
+        #     )
+        # except ValidationError as err:
+        #     return _fail(err.messages, HTTPStatus.BAD_REQUEST)
 
         db.session.commit()
 
@@ -362,7 +366,7 @@ def update_work_item(work_id, item_id):
 @owner_required
 def delete_work(work_id):
     "Delete a work"
-    #TODO: Delete a work from the database
+    #TODO: Mark as archived, update archived_at
 
     return
 

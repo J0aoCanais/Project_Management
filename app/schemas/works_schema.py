@@ -51,6 +51,22 @@ BUDGET_MONEY_FIELDS = (
     "budgeted_value", "contracted_value", "executed_value", "invoiced_value", "paid_value"
 )
 
+ALLOWED_CATEGORIES = (
+    "Estaleiro e Demolições",
+    "Estrutura e OSB",
+    "Eletricidade e Canalização",
+    "Pladur",
+    "Carpintaria",
+    "Revestimentos",
+    "Caixilharia",
+    "Pintura",
+    "Loiças e Equipamentos",
+    "Empreitada Geral"
+)
+#[17:11, 02/12/2026] Rodrigo Mendes GP: Na parte do planeamento, gostava que desse 
+# para meter uma percentagem de conclusão de cada etapa
+#TODO: add this field to db; change docs to aloow more than one to item
+
 #--------------------
 # Helper methods
 #--------------------
@@ -179,7 +195,8 @@ class ConstructionWorkListItemSchema(Schema):
     deviation = fields.Method("calculate_deviation")
     budget = fields.Method("get_budget")
     executed_percentage = fields.Method("get_executed_percentage")
-    
+
+    #TODO: change this to loead percentages from item(new field)
     def get_budget(self, work):
         return _q(sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0")))
 
@@ -218,7 +235,8 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
     notes = fields.String(allow_none=True)
     planned_duration_days = fields.Method("get_planned_duration_days")
     budget_totals = fields.Method("get_budget_totals")
-    
+
+    #TODO: return deviation here as well
     def get_planned_duration_days(self, work):
         if work.planned_start_date and work.planned_end_date:
             return (work.planned_end_date - work.planned_start_date).days
@@ -268,8 +286,8 @@ class ConstructionWorkCreateSchema(BaseSchema):
 class ConstructionBudgetItemCreateSchema(BaseSchema):
     """POST body of 'Nova categoria'. The work id comes from the URL."""
 
-    category_name = fields.String(required=True, validate=validate.Length(min=1, max=512))
-    contact_id = _id(allow_none=True, load_default=None)
+    category_name = fields.String(required=True, validate=validate.OneOf(ALLOWED_CATEGORIES))
+    contact_id = _id(required=True)
 
     budgeted_value = _money(validate=POSITIVE_MONEY, load_default=0)
     contracted_value = _money(validate=POSITIVE_MONEY, load_default=0)
@@ -309,12 +327,19 @@ class ConstructionWorkUpdateSchema(BaseSchema):
         if not data:
             raise ValidationError("At least one field must be provided.", field_name="_schema")
 
+    @validates_schema
+    def _check_dates(self, data, **kwargs):
+        check_work_dates(
+            data.get("planned_start_date"), data.get("planned_end_date"),
+            data.get("real_start_date"), data.get("real_end_date"),
+        )
+
 
 class ConstructionBudgetItemUpdateSchema(BaseSchema):
     """PATCH body: all optional."""
 
     category_name = fields.String(validate=validate.Length(min=1, max=512))
-    contact_id = _id(allow_none=True)
+    contact_id = _id(required=False)
 
     budgeted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
     contracted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
@@ -331,3 +356,10 @@ class ConstructionBudgetItemUpdateSchema(BaseSchema):
     def _at_least_one_field(self, data, **kwargs):
         if not data:
             raise ValidationError("At least one field must be provided.", field_name="_schema")
+
+    @validates_schema
+    def _check_dates(self, data, **kwargs):
+        check_work_dates(
+            data.get("planned_start_date"), data.get("planned_end_date"),
+            data.get("real_start_date"), data.get("real_end_date"),
+        )
