@@ -23,10 +23,14 @@ from ..schemas.works_schema import (
     ConstructionWorkCreateSchema,
     ConstructionWorkResponseSchema,
     ConstructionWorkUpdateSchema,
+    ConstructionPlanningItemSchema,
     check_work_dates,
     compute_budget_totals,
     INITIAL_WORK_STATE,
     CLOSED_WORK_STATE,
+    compute_executed_percentage,
+    _d,
+    _q,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,6 +46,7 @@ budget_item_update_schema = ConstructionBudgetItemUpdateSchema()
 work_create_schema = ConstructionWorkCreateSchema()
 work_response_schema = ConstructionWorkResponseSchema()
 work_update_schema = ConstructionWorkUpdateSchema()
+planning_item_schema = ConstructionPlanningItemSchema()
 
 def _fail(errors: dict, status: HTTPStatus):
     """Return an error and release any row lock taken in the request."""
@@ -115,19 +120,37 @@ def get_works():
             per_page=per_page,
             error_out=False
         ) 
+        
+        # summary cards: in-progress and overdue works, ignoring search and filters
+        active_works = db.session.execute(
+            db.select(ConstructionWork)
+            .options(selectinload(ConstructionWork.budget_items))
+            .where(
+                ConstructionWork.archived_at.is_(None),
+                ConstructionWork.state.in_(("Em curso", "Atrasada")),
+            )
+        ).scalars().all()
+        all_items = [i for w in active_works for i in w.budget_items]
 
         return jsonify({
             "success": True,
-            "data": [work_list_response_schema.dump(o) for o in pagination.items],
+            "data": [work_list_response_schema.dump(w) for w in pagination.items],
             "pagination": {
                 "page": pagination.page,
                 "per_page": pagination.per_page,
                 "total": pagination.total,
                 "pages": pagination.pages,
                 "has_next": pagination.has_next,
-                "has_prev": pagination.has_prev
+                "has_prev": pagination.has_prev,
+            },
+            "summary": {
+                "works_in_progress": len(active_works),
+                "total_budget": _q(sum((_d(i.budgeted_value) for i in all_items), Decimal("0"))),
+                "executed_percentage": compute_executed_percentage(all_items),
+                "total_paid": _q(sum((_d(i.paid_value) for i in all_items), Decimal("0"))),
             },
         }), HTTPStatus.OK
+
 
     except Exception as e:
         logger.exception("Failed to list works")
@@ -194,6 +217,36 @@ def get_work_items(work_id):
     
     except Exception:
         logger.exception("Failed to load items of work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@works_bp.route("/<int:work_id>/planning", methods=["GET"])
+@owner_required
+def get_work_planning(work_id):
+    """Work planning tab: budget items with planned/real dates and progress (Gantt)"""
+    try:
+        work = _get_active_work(work_id)
+        if work is None:
+            return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
+
+        stmt = (
+            db.select(ConstructionBudgetItem)
+            .where(ConstructionBudgetItem.construction_work_id == work_id)
+            .order_by(
+                ConstructionBudgetItem.planned_start_date.asc().nulls_last(),
+                ConstructionBudgetItem.id.asc(),
+            )
+        )
+        items = db.session.execute(stmt).scalars().all()
+
+        return jsonify({
+            "success": True,
+            "data": [planning_item_schema.dump(i) for i in items],
+            "total": len(items),
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load planning of work %s", work_id)
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
@@ -291,7 +344,7 @@ def update_work(work_id):
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-@works_bp.route("/<int:work_id>/items/", methods=["POST"])
+@works_bp.route("/<int:work_id>/items", methods=["POST"])
 @owner_required
 def add_work_item(work_id):
     """Adds a budget item (category) to a work"""
@@ -380,8 +433,8 @@ def update_work_item(work_id, item_id):
         
         try:
             check_work_dates(
-                work.planned_start_date, work.planned_end_date,
-                work.real_start_date, work.real_end_date,
+                item.planned_start_date, item.planned_end_date,
+                item.real_start_date, item.real_end_date,
             )
         except ValidationError as err:
             return _fail(err.messages, HTTPStatus.BAD_REQUEST)

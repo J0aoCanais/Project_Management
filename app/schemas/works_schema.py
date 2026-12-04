@@ -148,6 +148,43 @@ def _percentage(**kwargs):
     )
 
 
+def compute_executed_percentage(items):
+    """Weighted average of the items' completion, weighted by budget."""
+    items = list(items)
+    budgeted = sum((_d(i.budgeted_value) for i in items), Decimal("0"))
+    if not budgeted:
+        return None
+    weighted = sum((_d(i.budgeted_value) * _d(i.completion_percentage) for i in items), Decimal("0"))
+    return _q(weighted / budgeted)
+
+
+def compute_schedule_progress(work):
+        if not (work.planned_start_date and work.planned_end_date):
+            return None
+
+        today = date.today()
+        duration = (work.planned_end_date - work.planned_start_date).days + 1
+
+        if work.state == CLOSED_WORK_STATE:
+            status, elapsed = "completed", duration
+        elif today < work.planned_start_date:
+            status, elapsed = "not_started", 0
+        elif today > work.planned_end_date:
+            status, elapsed = "overdue", duration
+        else:
+            status = "in_progress"
+            elapsed = (today - work.planned_start_date).days + 1
+
+        return {
+            "status": status,
+            "elapsed_days": elapsed,
+            "total_days": duration,
+            "elapsed_percentage": _q(_d(elapsed) / _d(duration) * 100),
+            "days_overdue": max(0, (today - work.planned_end_date).days) if status == "overdue" else 0,
+            "days_until_start": max(0, (work.planned_start_date - today).days) if status == "not_started" else 0,
+        }
+
+
 # --------------------------------------------------------------------------- #
 # Construction work: output
 # --------------------------------------------------------------------------- #
@@ -202,17 +239,17 @@ class ConstructionWorkListItemSchema(Schema):
     deviation = fields.Method("calculate_deviation")
     budget = fields.Method("get_budget")
     executed_percentage = fields.Method("get_executed_percentage")
+    schedule_progress = fields.Method("get_schedule_progress")
 
     #TODO: change this to loead percentages from item(new field)
     def get_budget(self, work):
         return _q(sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0")))
 
     def get_executed_percentage(self, work):
-        budgeted = sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0"))
-        if not budgeted:
-            return None
-        executed = sum((_d(i.executed_value) for i in work.budget_items), Decimal("0"))
-        return _q(executed / budgeted * 100)
+        return compute_executed_percentage(work.budget_items)
+
+    def get_schedule_progress(self, work):
+        return compute_schedule_progress(work)
 
     def calculate_deviation(self, work):
         #TODO: check for completed state. calculate accordingly
@@ -253,18 +290,6 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
  
     def get_budget_totals(self, work):
         return compute_budget_totals(work.budget_items)
-
-    def get_schedule_progress(self, work):
-        if not (work.planned_start_date and work.planned_end_date):
-            return None
-        duration = (work.planned_end_date - work.planned_start_date).days
-        elapsed = (date.today() - work.planned_start_date).days
-        elapsed = max(0, min(elapsed, duration))
-        return {
-            "elapsed_days": elapsed,
-            "total_days": duration,
-            "elapsed_percentage": _q(_d(elapsed) / _d(duration) * 100),
-        }
     
 
 class ConstructionBudgetItemResponseSchema(Schema):
@@ -342,7 +367,6 @@ class ConstructionWorkUpdateSchema(BaseSchema):
     planned_end_date = fields.Date(allow_none=True)
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
-    completion_percentage = _percentage(allow_none=True)
 
     notes = fields.String(allow_none=True, validate=validate.Length(max=5000))
 
@@ -362,7 +386,7 @@ class ConstructionWorkUpdateSchema(BaseSchema):
 class ConstructionBudgetItemUpdateSchema(BaseSchema):
     """PATCH body: all optional."""
 
-    category_name = fields.String(validate=validate.Length(min=1, max=512))
+    category_name = fields.String(required=True, validate=validate.OneOf(ALLOWED_CATEGORIES))
     contact_id = _id(required=False)
 
     budgeted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
@@ -375,6 +399,7 @@ class ConstructionBudgetItemUpdateSchema(BaseSchema):
     planned_end_date = fields.Date(allow_none=True)
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
+    completion_percentage = _percentage(allow_none=True)
 
     @validates_schema
     def _at_least_one_field(self, data, **kwargs):
