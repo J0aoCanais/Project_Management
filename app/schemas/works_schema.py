@@ -184,6 +184,17 @@ def compute_schedule_progress(work):
             "days_until_start": max(0, (work.planned_start_date - today).days) if status == "not_started" else 0,
         }
 
+def _item_planning_status(item):
+    today = date.today()
+    completion = item.completion_percentage or 0
+
+    if completion >= 100:
+        return "completed"
+    if item.planned_end_date and item.planned_end_date < today:
+        return "overdue"
+    if item.real_start_date is None:
+        return "not_started"
+    return "in_progress"
 
 # --------------------------------------------------------------------------- #
 # Construction work: output
@@ -412,3 +423,15 @@ class ConstructionBudgetItemUpdateSchema(BaseSchema):
             data.get("planned_start_date"), data.get("planned_end_date"),
             data.get("real_start_date"), data.get("real_end_date"),
         )
+
+
+
+class ConstructionPlanningItemSchema(Schema):
+    id = fields.Integer()
+    category_name = fields.String()
+    planned_start_date = fields.Date(allow_none=True)
+    planned_end_date = fields.Date(allow_none=True)
+    real_start_date = fields.Date(allow_none=True)
+    real_end_date = fields.Date(allow_none=True)
+    completion_percentage = _percentage(allow_none=True)
+    status = fields.Function(_item_planning_status)
