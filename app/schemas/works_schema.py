@@ -132,15 +132,6 @@ def compute_budget_totals(items):
     return totals
 
 
-def _is_overdue(work):
-    return (
-        work.planned_end_date is not None
-        and work.real_end_date is None
-        and work.state != CLOSED_WORK_STATE
-        and work.planned_end_date < date.today()
-    )
-
-
 def _percentage(**kwargs):
     return fields.Decimal(
         places=2, as_string=True, allow_nan=False,
@@ -151,11 +142,11 @@ def _percentage(**kwargs):
 def compute_executed_percentage(items):
     """Weighted average of the items' completion, weighted by budget."""
     items = list(items)
-    budgeted = sum((_d(i.budgeted_value) for i in items), Decimal("0"))
-    if not budgeted:
+    p = sum((_d(i.completion_percentage) for i in items), Decimal("0"))
+    if not p:
         return None
-    weighted = sum((_d(i.budgeted_value) * _d(i.completion_percentage) for i in items), Decimal("0"))
-    return _q(weighted / budgeted)
+    
+    return _q(p / len(items))
 
 
 def compute_schedule_progress(work):
@@ -227,7 +218,6 @@ class ConstructionWorkListQuerySchema(BaseSchema):
 
 class ConstructionWorkListItemSchema(Schema):
     id = fields.Integer()
-    operation_id = fields.Integer()
     name = fields.String()
     state = fields.String()
     operation = fields.Nested(ShortOperationResponse)
@@ -235,36 +225,15 @@ class ConstructionWorkListItemSchema(Schema):
     planned_end_date = fields.Date(allow_none=True)
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
-    is_overdue = fields.Function(_is_overdue)
-    deviation = fields.Method("calculate_deviation")
-    budget = fields.Method("get_budget")
     executed_percentage = fields.Method("get_executed_percentage")
     schedule_progress = fields.Method("get_schedule_progress")
-
-    #TODO: change this to loead percentages from item(new field)
-    def get_budget(self, work):
-        return _q(sum((_d(i.budgeted_value) for i in work.budget_items), Decimal("0")))
 
     def get_executed_percentage(self, work):
         return compute_executed_percentage(work.budget_items)
 
     def get_schedule_progress(self, work):
         return compute_schedule_progress(work)
-
-    def calculate_deviation(self, work):
-        #TODO: check for completed state. calculate accordingly
-        if work.planned_end_date and work.planned_start_date:
-            total_planned_time = (work.planned_end_date - work.planned_start_date).days
-            deviation = (date.today() - work.planned_end_date).days
-            percent = (
-                _q(_d(total_planned_time + deviation) / _d(total_planned_time) * 100)
-                if total_planned_time
-                else None
-            )
-            return {"deviation_days": deviation, "deviation_percent": percent}
-        else:
-            return None
- 
+    
  
 class ConstructionWorkResponseSchema(ConstructionWorkListItemSchema):
     """Flat representation for create/update responses."""
@@ -279,8 +248,6 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
     notes = fields.String(allow_none=True)
     planned_duration_days = fields.Method("get_planned_duration_days")
     budget_totals = fields.Method("get_budget_totals")
-    schedule_progress = fields.Method("get_schedule_progress")
-
 
     #TODO: return deviation here as well
     def get_planned_duration_days(self, work):
@@ -307,8 +274,8 @@ class ConstructionBudgetItemResponseSchema(Schema):
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
     completion_percentage = _percentage(allow_none=True)
-    
-    
+
+
 class ConstructionWorkCreateSchema(BaseSchema):
     """POST body of 'Nova obra'."""
 
@@ -386,7 +353,7 @@ class ConstructionWorkUpdateSchema(BaseSchema):
 class ConstructionBudgetItemUpdateSchema(BaseSchema):
     """PATCH body: all optional."""
 
-    category_name = fields.String(required=True, validate=validate.OneOf(ALLOWED_CATEGORIES))
+    category_name = fields.String(required=False, validate=validate.OneOf(ALLOWED_CATEGORIES))
     contact_id = _id(required=False)
 
     budgeted_value = _money(allow_none=True, validate=POSITIVE_MONEY)
