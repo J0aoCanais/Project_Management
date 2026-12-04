@@ -26,6 +26,7 @@ from ..schemas.works_schema import (
     check_work_dates,
     compute_budget_totals,
     INITIAL_WORK_STATE,
+    CLOSED_WORK_STATE,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,16 @@ def _fail(errors: dict, status: HTTPStatus):
     """Return an error and release any row lock taken in the request."""
     db.session.rollback()
     return jsonify({"errors": errors}), status
+
+def _get_active_work(work_id, for_update=False):
+    """Returns the work if it exists and is not archived, otherwise None."""
+    stmt = db.select(ConstructionWork).where(
+        ConstructionWork.id == work_id,
+        ConstructionWork.archived_at.is_(None),
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+    return db.session.execute(stmt).scalars().one_or_none()
 
 #--------------------------------------------
 # Read endpoints (GET)
@@ -69,6 +80,7 @@ def get_works():
                 contains_eager(ConstructionWork.operation),
                 selectinload(ConstructionWork.budget_items),
             )
+            .where(ConstructionWork.archived_at.is_(None))
         )
         
         search_term = params["q"]
@@ -134,7 +146,10 @@ def get_work(work_id):
                 joinedload(ConstructionWork.operation).joinedload(Operation.property),
                 selectinload(ConstructionWork.budget_items),
             )
-            .where(ConstructionWork.id == work_id)
+            .where(
+                ConstructionWork.id == work_id,
+                ConstructionWork.archived_at.is_(None),
+            )
         )
         
         work = db.session.execute(stmt).scalars().one_or_none()
@@ -157,7 +172,8 @@ def get_work(work_id):
 def get_work_items(work_id):
     """Work budget tab: items by category + totals row"""
     try:
-        if db.session.get(ConstructionWork, work_id) is None:
+        work = _get_active_work(work_id)
+        if work is None:
             return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
         
         stmt = (
@@ -244,12 +260,23 @@ def update_work(work_id):
         return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
 
     try:
-        work = db.session.get(ConstructionWork, work_id, with_for_update=True)
+        work = _get_active_work(work_id, for_update=True)
         if work is None:
             return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
+        
+        if work.state == CLOSED_WORK_STATE:
+            return _fail({"state": ["A completed work cannot be edited"]}, HTTPStatus.CONFLICT)
 
         for field, value in data.items():
             setattr(work, field, value)
+        
+        try:
+            check_work_dates(
+                work.planned_start_date, work.planned_end_date,
+                work.real_start_date, work.real_end_date,
+            )
+        except ValidationError as err:
+            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
 
         db.session.commit()
 
@@ -278,14 +305,19 @@ def add_work_item(work_id):
         return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
 
     try:
-        work = db.session.get(ConstructionWork, work_id)
+        work = _get_active_work(work_id)
         if work is None:
             return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
+        
+        if work.state == CLOSED_WORK_STATE:
+            return _fail({"state": ["A completed work cannot be edited"]}, HTTPStatus.CONFLICT)
 
+        contact = None
         contact_id = data.pop("contact_id")
-        contact = db.session.get(Contact, contact_id)
-        if contact is None or contact.deleted_at is not None:
-            return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+        if contact_id is not None:
+            contact = db.session.get(Contact, contact_id)
+            if contact is None or contact.deleted_at is not None:
+                return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
 
         item = ConstructionBudgetItem(**data, construction_work_id=work.id)
         item.contact = contact
@@ -314,6 +346,13 @@ def update_work_item(work_id, item_id):
         return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
 
     try:
+        work = _get_active_work(work_id)
+        if work is None:
+            return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
+        
+        if work.state == CLOSED_WORK_STATE:
+            return _fail({"state": ["A completed work cannot be edited"]}, HTTPStatus.CONFLICT)
+        
         item = db.session.execute(
             db.select(ConstructionBudgetItem)
             .where(
@@ -327,7 +366,9 @@ def update_work_item(work_id, item_id):
 
         if "contact_id" in data:
             contact_id = data.pop("contact_id")
-            if item.contact.id != contact_id:
+            if contact_id is None:
+                item.contact = None
+            elif item.contact is None or item.contact.id != contact_id:
                 contact = db.session.get(Contact, contact_id)
                 if contact is None or contact.deleted_at is not None:
                     return _fail({"contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
@@ -336,6 +377,14 @@ def update_work_item(work_id, item_id):
 
         for field, value in data.items():
             setattr(item, field, value)
+        
+        try:
+            check_work_dates(
+                work.planned_start_date, work.planned_end_date,
+                work.real_start_date, work.real_end_date,
+            )
+        except ValidationError as err:
+            return _fail(err.messages, HTTPStatus.BAD_REQUEST)
 
         db.session.commit()
 
@@ -354,10 +403,20 @@ def update_work_item(work_id, item_id):
 @works_bp.route("/<int:work_id>", methods=["DELETE"])
 @owner_required
 def delete_work(work_id):
-    "Delete a work"
-    #TODO: Mark as archived, update archived_at
+    """Archives a work (soft delete)"""
+    try:
+        work = _get_active_work(work_id, for_update=True)
+        if work is None:
+            return _fail({"id": ["Work not found"]}, HTTPStatus.NOT_FOUND)
 
-    return
+        work.archived_at = datetime.now(timezone.utc)
+        db.session.commit()
+        return "", HTTPStatus.NO_CONTENT
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to archive work %s", work_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @works_bp.route("/<int:work_id>/items/<int:item_id>", methods=["DELETE"])
@@ -365,6 +424,13 @@ def delete_work(work_id):
 def delete_work_item(work_id, item_id):
     """Deletes one budget item of a work"""
     try:
+        work = _get_active_work(work_id)
+        if work is None:
+            return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
+
+        if work.state == CLOSED_WORK_STATE:
+            return _fail({"state": ["A completed work cannot be edited"]}, HTTPStatus.CONFLICT)
+        
         item = db.session.execute(
             db.select(ConstructionBudgetItem).where(
                 ConstructionBudgetItem.id == item_id,

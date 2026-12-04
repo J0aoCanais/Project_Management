@@ -141,6 +141,13 @@ def _is_overdue(work):
     )
 
 
+def _percentage(**kwargs):
+    return fields.Decimal(
+        places=2, as_string=True, allow_nan=False,
+        validate=validate.Range(min=Decimal(0), max=Decimal(100)), **kwargs,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Construction work: output
 # --------------------------------------------------------------------------- #
@@ -235,6 +242,8 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
     notes = fields.String(allow_none=True)
     planned_duration_days = fields.Method("get_planned_duration_days")
     budget_totals = fields.Method("get_budget_totals")
+    schedule_progress = fields.Method("get_schedule_progress")
+
 
     #TODO: return deviation here as well
     def get_planned_duration_days(self, work):
@@ -244,6 +253,18 @@ class ConstructionWorkDetailSchema(ConstructionWorkResponseSchema):
  
     def get_budget_totals(self, work):
         return compute_budget_totals(work.budget_items)
+
+    def get_schedule_progress(self, work):
+        if not (work.planned_start_date and work.planned_end_date):
+            return None
+        duration = (work.planned_end_date - work.planned_start_date).days
+        elapsed = (date.today() - work.planned_start_date).days
+        elapsed = max(0, min(elapsed, duration))
+        return {
+            "elapsed_days": elapsed,
+            "total_days": duration,
+            "elapsed_percentage": _q(_d(elapsed) / _d(duration) * 100),
+        }
     
 
 class ConstructionBudgetItemResponseSchema(Schema):
@@ -260,6 +281,7 @@ class ConstructionBudgetItemResponseSchema(Schema):
     planned_end_date = fields.Date(allow_none=True)
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
+    completion_percentage = _percentage(allow_none=True)
     
     
 class ConstructionWorkCreateSchema(BaseSchema):
@@ -299,6 +321,7 @@ class ConstructionBudgetItemCreateSchema(BaseSchema):
     planned_end_date = fields.Date(allow_none=True, load_default=None)
     real_start_date = fields.Date(allow_none=True, load_default=None)
     real_end_date = fields.Date(allow_none=True, load_default=None)
+    completion_percentage = _percentage(load_default=Decimal("0"))
 
     @validates_schema
     def _check_dates(self, data, **kwargs):
@@ -319,6 +342,7 @@ class ConstructionWorkUpdateSchema(BaseSchema):
     planned_end_date = fields.Date(allow_none=True)
     real_start_date = fields.Date(allow_none=True)
     real_end_date = fields.Date(allow_none=True)
+    completion_percentage = _percentage(allow_none=True)
 
     notes = fields.String(allow_none=True, validate=validate.Length(max=5000))
 
