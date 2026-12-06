@@ -3,13 +3,14 @@ import { useState, type DragEvent, type ReactNode } from "react";
 interface Props {
   title: string;
   count: number;
+  stalledCount?: number;
   /** Cor do ponto (classe Tailwind), como "bg-brand". */
   dotClassName?: string;
   onDropItem: (itemId: string) => void;
   children: ReactNode;
 }
 
-function KanbanColumn({ title, count, dotClassName = "bg-muted", onDropItem, children }: Props) {
+function KanbanColumn({ title, count, stalledCount = 0, dotClassName = "bg-muted", onDropItem, children }: Props) {
   const [over, setOver] = useState(false);
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -26,16 +27,19 @@ function KanbanColumn({ title, count, dotClassName = "bg-muted", onDropItem, chi
       }}
       onDragLeave={() => setOver(false)}
       onDrop={handleDrop}
-      className={`w-[calc(100vw-20px)] shrink-0 snap-start rounded-control p-1.5 min-[721px]:w-[230px] ${over ? "bg-brand-soft" : "bg-line/60"}`}
+      className={`flex h-[calc(100dvh-18rem)] min-h-[240px] w-[calc(100vw-20px)] shrink-0 snap-start flex-col rounded-control p-1.5 min-[721px]:w-[230px] ${over ? "bg-brand-soft" : "bg-line/60"}`}
     >
-      <header className="sticky top-0 flex items-center justify-between px-[3px] pt-[3px] pb-2.5 text-[11px] font-semibold tracking-[.3px] uppercase">
+      <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between bg-line/60 px-[3px] pt-[3px] pb-2.5 text-[11px] font-semibold tracking-[.3px] uppercase">
         <span className="flex items-center gap-[5px]">
           <i className={`size-1.5 rounded-full ${dotClassName}`} />
           {title}
         </span>
-        <b className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums">{count}</b>
+        <span className="flex items-center gap-1.5">
+          {stalledCount !== undefined && <span className="text-warning" aria-label={`${stalledCount} paradas`}>{stalledCount} paradas</span>}
+          <b className="grid size-5 place-items-center rounded-full bg-white text-[11px] tabular-nums">{count}</b>
+        </span>
       </header>
-      <div className="grid min-h-[420px] content-start gap-1.5">{children}</div>
+      <div className="grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto overscroll-y-contain touch-pan-y">{children}</div>
     </section>
   );
 }

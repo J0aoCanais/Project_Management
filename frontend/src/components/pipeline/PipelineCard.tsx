@@ -2,7 +2,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import type { Phase } from "../../lib/phases";
 import { formatMoney } from "../../lib/format";
-import { isStalled } from "../../lib/phases";
+import { formatStalledDuration, isStalled } from "../../lib/phases";
 import Avatar from "../ui/Avatar";
 import DropdownMenu from "../ui/DropdownMenu";
 import Icon from "../ui/Icon";
@@ -51,7 +51,7 @@ function PipelineCard({
     .map(({ phase, index }) => ({ label: `Mover para ${phase.name}`, onSelect: () => onMove(index) }));
 
   return (
-    <article className="relative cursor-grab rounded-control border border-line bg-white p-2.5 hover:border-brand/40">
+    <article className={`relative cursor-grab rounded-control border p-2.5 ${late ? "border-warning/70 bg-warning-soft/20" : "border-line bg-white"} hover:border-brand/40`}>
       <div className="flex items-start justify-between">
         <Pill>{badge}</Pill>
         <div className="relative z-10">
@@ -88,8 +88,8 @@ function PipelineCard({
       </div>
       <footer className="flex items-center gap-1 pt-2 text-[11px] text-muted">
         <Icon name="clock" size={14} />
-        <span className={late ? "font-semibold text-danger" : ""}>
-          {daysInPhase} {daysInPhase === 1 ? "dia" : "dias"} nesta fase
+        <span className={late ? "font-semibold text-warning" : ""}>
+          {late ? `Parada há ${formatStalledDuration(daysInPhase)}` : `${formatStalledDuration(daysInPhase)} nesta fase`}
         </span>
         <span className="sr-only">Responsável: {owner}</span>
         <Avatar name={owner} size="sm" className="ml-auto" />

@@ -4,8 +4,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
 import { useConvertOpportunity, useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
+import { usePhases } from "../../hooks/useSettings";
 import { formatIsoDate } from "../../lib/format";
-import { OPPORTUNITY_PHASES } from "../../lib/phases";
+import { formatStalledDuration, isStalled, OPPORTUNITY_PHASES } from "../../lib/phases";
 import DocumentsPanel from "../documents/DocumentsPanel";
 import Button from "../ui/Button";
 import Notice from "../ui/Notice";
@@ -48,6 +49,12 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const move = useMoveOpportunityPhase();
   const convert = useConvertOpportunity();
   const saveFinance = useSaveFinance();
+  const phasesQuery = usePhases();
+  const phases = OPPORTUNITY_PHASES.map((phase, index) => ({
+    ...phase,
+    maxDaysStalled: phasesQuery.data?.find((setting) => setting.position === index + 1)?.maxDaysStalled ?? phase.maxDaysStalled,
+  }));
+  const currentPhase = phases[detail.phaseIndex];
 
   const goToTab = (value: TabValue) => setParams({ tab: value }, { replace: true });
   const requestTab = (value: TabValue) => {
@@ -77,6 +84,14 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
       <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={() => setReportOpen(true)}>
         Gerar relatório para investidores
       </Button>
+      {currentPhase && isStalled(currentPhase, detail.daysInPhase) && (
+        <div className="mb-3">
+          <Notice tone="warning">
+            Parada há {formatStalledDuration(detail.daysInPhase)} na fase {currentPhase.name}.
+            {" "}O limite desta fase é {currentPhase.maxDaysStalled} {currentPhase.maxDaysStalled === 1 ? "dia" : "dias"}.
+          </Notice>
+        </div>
+      )}
       {detail.rejection && (
         <div className="mb-3">
           <Notice tone="warning">
