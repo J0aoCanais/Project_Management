@@ -50,7 +50,7 @@ function PropertyForm(props: Props) {
     return (
       <div className="grid gap-3 min-[721px]:grid-cols-2">
         <FormField label="Tipo de imóvel" error={error("propertyType")}>
-          <Select value={props.values.propertyType} onChange={(value) => setCompact("propertyType", value)} options={leadPropertyTypeOptions} disabled={props.disabled} invalid={!!error("propertyType")} />
+          <Select value={props.values.propertyType} onChange={(value) => setCompact("propertyType", value)} options={leadPropertyTypeOptions} placeholder="Selecionar tipo…" disabled={props.disabled} invalid={!!error("propertyType")} />
         </FormField>
         <FormField label="Motivo de venda" error={error("saleMotive")}>
           <Select value={props.values.saleMotive} onChange={(value) => setCompact("saleMotive", value)} options={saleMotiveOptions} placeholder="Selecionar motivo…" disabled={props.disabled} invalid={!!error("saleMotive")} />
