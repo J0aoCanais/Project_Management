@@ -27,18 +27,25 @@ export const WORK_DOCUMENT_TYPES = [
   "Outro",
 ] as const;
 
-export const BUDGET_CATEGORIES = [
-  "Demolições e Estrutura",
-  "Alvenarias e Divisórias",
-  "Eletricidade e ITED",
-  "Canalização e Climatização",
-  "Carpintarias e Caixilharias",
-  "Pinturas e Acabamentos",
-  "Revestimentos e Pavimentos",
-  "Serralharias",
-  "Louças e Torneiras",
-  "Outro",
+/** Categorias de obra enviadas pelo cliente: as únicas aceites no formulário e na importação por Excel. */
+export const BUDGET_CATEGORIES: readonly string[] = [
+  "Estaleiro e Demolições",
+  "Estrutura e OSB",
+  "Eletricidade e Canalização",
+  "Pladur",
+  "Carpintaria",
+  "Revestimentos",
+  "Caixilharia",
+  "Pintura",
+  "Loiças e Equipamentos",
+  "Empreitada Geral",
 ];
+
+/** Categoria da lista escrita de outra forma (maiúsculas, espaços) → nome da lista; desconhecida → o texto como veio. */
+export function normalizeBudgetCategory(text: string): string {
+  const key = text.trim().replace(/\s+/g, " ").toLowerCase();
+  return BUDGET_CATEGORIES.find((category) => category.toLowerCase() === key) ?? text.trim();
+}
 
 export interface NumberRule {
   min: number;
@@ -47,6 +54,9 @@ export interface NumberRule {
 }
 
 export const MONEY: NumberRule = { min: 0, max: 99_999_999, decimals: 2 };
+
+/** % concluída de uma etapa (item de orçamento): inteiro de 0 a 100. */
+export const PROGRESS: NumberRule = { min: 0, max: 100, decimals: 0 };
 
 export function fitsRule(value: number, rule: NumberRule = MONEY): boolean {
   if (!Number.isFinite(value) || value < rule.min || value > rule.max) return false;
@@ -123,6 +133,8 @@ export interface BudgetItemValues {
   executedValue: number;
   invoicedValue: number;
   paidValue: number;
+  /** % concluída da etapa (0–100). */
+  progressPercent?: number;
   plannedStartDate?: string;
   plannedEndDate?: string;
   realStartDate?: string;
@@ -218,6 +230,9 @@ export function budgetItemErrors(values: BudgetItemValues, period?: WorkPeriod):
   }
   if (!fitsRule(values.paidValue) || values.paidValue < 0) {
     errors.paidValue = "Valor pago inválido.";
+  }
+  if (values.progressPercent !== undefined && !fitsRule(values.progressPercent, PROGRESS)) {
+    errors.progressPercent = "Indique uma percentagem inteira entre 0 e 100.";
   }
 
   // Regras de negócio
@@ -330,11 +345,39 @@ export function planningProgress(work: PlanningInput, today: string): PlanningPr
 
 /**
  * Estado de um item de orçamento a partir das datas, com os mesmos nomes do estado da obra:
- * com fim real → Concluída; fim previsto já passou → Atrasada; com início real → Em curso; senão Planeada.
+ * categoria marcada como concluída ou com fim real → Concluída; fim previsto já passou → Atrasada;
+ * com início real → Em curso; senão Planeada.
  */
-export function budgetItemState(item: WorkDates, today: string): WorkState {
-  if (item.realEndDate) return "Concluída";
+export function budgetItemState(item: WorkDates & { completed?: boolean }, today: string): WorkState {
+  if (item.completed || item.realEndDate) return "Concluída";
   if (item.plannedEndDate && item.plannedEndDate < today) return "Atrasada";
   if (item.realStartDate) return "Em curso";
   return "Planeada";
+}
+
+interface ProgressItem {
+  budgetedValue: number;
+  progressPercent?: number;
+  completed?: boolean;
+}
+
+/** % concluída de uma etapa: 100 se a categoria foi marcada como concluída, senão o valor indicado (0 a 100). */
+export function budgetItemProgress(item: ProgressItem): number {
+  if (item.completed) return 100;
+  return Math.max(0, Math.min(100, item.progressPercent ?? 0));
+}
+
+/**
+ * % executada da obra: média das etapas pesada pelo valor orçamentado, com uma casa decimal.
+ * Ex.: 8 000 € a 100% e 2 000 € a 50% → 90%. Sem valores orçamentados, usa a média simples.
+ */
+export function weightedProgress(items: ProgressItem[]): number {
+  if (!items.length) return 0;
+  const weight = (item: ProgressItem) => Math.max(0, item.budgetedValue || 0);
+  const totalBudget = items.reduce((sum, item) => sum + weight(item), 0);
+  const average =
+    totalBudget > 0
+      ? items.reduce((sum, item) => sum + budgetItemProgress(item) * weight(item), 0) / totalBudget
+      : items.reduce((sum, item) => sum + budgetItemProgress(item), 0) / items.length;
+  return Math.round(average * 10) / 10;
 }

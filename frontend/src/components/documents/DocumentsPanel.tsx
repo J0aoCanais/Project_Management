@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import type { DocumentOwner, DocumentRecord } from "../../api/documentsApi";
 import { useDocuments, useUploadDocuments } from "../../hooks/useDocuments";
-import { documentTypesFor, expiryDateError, filesError, isPhotoType, photoStageError } from "../../lib/documentRules";
+import { documentTypesFor, expiryDateError, filesError, needsPhotoStage, photoStageError } from "../../lib/documentRules";
 import { PHOTO_STAGES } from "../../lib/workRules";
 import EmptyState from "../ui/EmptyState";
 import ErrorState from "../ui/ErrorState";
@@ -34,7 +34,7 @@ function DocumentsPanel({ owner, title = "Documentos", notice }: Props) {
   const [type, setType] = useState(types[0]);
   const [expiryDate, setExpiryDate] = useState("");
   const [photoStage, setPhotoStage] = useState("");
-  const photo = isPhotoType(type);
+  const photo = needsPhotoStage(type);
   const [error, setError] = useState<string>();
   const [deleting, setDeleting] = useState<DocumentRecord | null>(null);
 

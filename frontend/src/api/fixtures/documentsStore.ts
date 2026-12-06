@@ -86,6 +86,8 @@ export async function addDocuments({ owner, type, expiryDate, photoStage, files 
     uploadedAt: now,
     expiryDate: expiryDate || undefined,
     photoStage: photoStage || undefined,
+    // O ficheiro não é enviado: as imagens ficam visíveis só nesta sessão do navegador.
+    url: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
     owner: { kind: owner.kind, id: owner.id },
   }));
   documentsFixture.push(...created);

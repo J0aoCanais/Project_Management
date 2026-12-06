@@ -542,7 +542,7 @@ export const movementsFixture: (MovementInput & { id: number })[] = [
 // TODO: trocar pelo endpoint (tipos de documento por entidade).
 export const documentTypesByOwner: Record<DocumentOwnerKind, string[]> = {
   opportunity: ["Caderneta predial", "Certidão permanente", "Orçamento de obra", "Planta", "Licença de utilização", "Certificado energético", "Outro"],
-  property: ["Caderneta predial", "Certidão permanente", "Licença de utilização", "Certificado energético", "Planta", "Outro"],
+  property: ["Caderneta predial", "Certidão permanente", "Licença de utilização", "Certificado energético", "Planta", "Fotografia do imóvel", "Outro"],
   operation: ["CPCV", "Escritura", "Contrato", "Certidão permanente", "Outro"],
   work: [...WORK_DOCUMENT_TYPES],
   investment: ["Contrato de investimento", "Comprovativo de transferência", "Outro"],
@@ -595,6 +595,14 @@ export const documentsFixture = [
   documentFixture(9, "Certificado_energético_IM1018.pdf", "Certificado energético", { kind: "property", id: 1018 }, 655360, 400, -10),
   documentFixture(10, "Escritura_compra_OP001.pdf", "Escritura", { kind: "operation", id: 100 }, 2516582, 38),
   documentFixture(11, "Licença_utilização_IM1053.pdf", "Licença de utilização", { kind: "property", id: 1053 }, 512000, 80, 400),
+  {
+    ...documentFixture(31, "Cozinha_IM1042.jpg", "Fotografia do imóvel", { kind: "property", id: 1042 }, 1843200, 16),
+    url: "https://images.unsplash.com/photo-1653339403812-00659169dd73?auto=format&fit=crop&w=1200&q=85",
+  },
+  {
+    ...documentFixture(32, "Sala_IM1042.jpg", "Fotografia do imóvel", { kind: "property", id: 1042 }, 2097152, 16),
+    url: "https://images.unsplash.com/photo-1543926618-a1616b2b8575?auto=format&fit=crop&w=1200&q=85",
+  },
 ];
 // ---- Obras ----
 
@@ -641,7 +649,7 @@ export const worksFixture: WorkDetail[] = [
     budgetItems: [
       {
         id: 1,
-        categoryName: "Demolições e Estrutura",
+        categoryName: "Estaleiro e Demolições",
         contractorId: 1,
         contractorName: "Construções Silva & Filhos, Lda.",
         budgetedValue: 8000,
@@ -649,6 +657,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 8500,
         invoicedValue: 8500,
         paidValue: 8500,
+        progressPercent: 100,
+        completed: true,
         plannedStartDate: dayFromToday(-120),
         plannedEndDate: dayFromToday(-90),
         realStartDate: dayFromToday(-111),
@@ -656,7 +666,7 @@ export const worksFixture: WorkDetail[] = [
       },
       {
         id: 2,
-        categoryName: "Eletricidade e ITED",
+        categoryName: "Eletricidade e Canalização",
         contractorId: 3,
         contractorName: "Instalações Elétricas Mondego",
         budgetedValue: 6500,
@@ -664,6 +674,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 5000,
         invoicedValue: 4000,
         paidValue: 3000,
+        progressPercent: 100,
+        completed: true,
         plannedStartDate: dayFromToday(-89),
         plannedEndDate: dayFromToday(-60),
         realStartDate: dayFromToday(-80),
@@ -671,7 +683,7 @@ export const worksFixture: WorkDetail[] = [
       },
       {
         id: 3,
-        categoryName: "Canalização e Climatização",
+        categoryName: "Pladur",
         contractorId: 4,
         contractorName: "Climatização do Centro",
         budgetedValue: 9000,
@@ -679,13 +691,14 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 6000,
         invoicedValue: 5000,
         paidValue: 4500,
+        progressPercent: 70,
         plannedStartDate: dayFromToday(-75),
         plannedEndDate: dayFromToday(-45),
         realStartDate: dayFromToday(-65),
       },
       {
         id: 4,
-        categoryName: "Carpintarias e Caixilharias",
+        categoryName: "Caixilharia",
         contractorId: 5,
         contractorName: "Carpintaria Moderna, Lda.",
         budgetedValue: 12000,
@@ -693,13 +706,14 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 4000,
         invoicedValue: 3500,
         paidValue: 3500,
+        progressPercent: 35,
         plannedStartDate: dayFromToday(-59),
         plannedEndDate: dayFromToday(-35),
         realStartDate: dayFromToday(-40),
       },
       {
         id: 5,
-        categoryName: "Pinturas e Acabamentos",
+        categoryName: "Pintura",
         contractorId: 6,
         contractorName: "Pinturas & Remodelações Beira",
         budgetedValue: 7000,
@@ -707,6 +721,7 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 1000,
         invoicedValue: 0,
         paidValue: 0,
+        progressPercent: 10,
         plannedStartDate: dayFromToday(-45),
         plannedEndDate: dayFromToday(-28),
       },
@@ -732,7 +747,7 @@ export const worksFixture: WorkDetail[] = [
     budgetItems: [
       {
         id: 6,
-        categoryName: "Demolições e Estrutura",
+        categoryName: "Estaleiro e Demolições",
         contractorId: 2,
         contractorName: "Reabilita Coimbra, Unipessoal",
         budgetedValue: 5000,
@@ -740,6 +755,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 4800,
         invoicedValue: 4800,
         paidValue: 4800,
+        progressPercent: 100,
+        completed: true,
         plannedStartDate: dayFromToday(-59),
         plannedEndDate: dayFromToday(-29),
         realStartDate: dayFromToday(-55),
@@ -747,7 +764,7 @@ export const worksFixture: WorkDetail[] = [
       },
       {
         id: 7,
-        categoryName: "Eletricidade e ITED",
+        categoryName: "Eletricidade e Canalização",
         contractorId: 3,
         contractorName: "Instalações Elétricas Mondego",
         budgetedValue: 4500,
@@ -755,13 +772,14 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 3000,
         invoicedValue: 2000,
         paidValue: 2000,
+        progressPercent: 65,
         plannedStartDate: dayFromToday(-28),
         plannedEndDate: dayFromToday(16),
         realStartDate: dayFromToday(-26),
       },
       {
         id: 8,
-        categoryName: "Pinturas e Acabamentos",
+        categoryName: "Pintura",
         contractorId: 6,
         contractorName: "Pinturas & Remodelações Beira",
         budgetedValue: 6000,
@@ -769,6 +787,7 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 1500,
         invoicedValue: 1000,
         paidValue: 1000,
+        progressPercent: 20,
         plannedStartDate: dayFromToday(16),
         plannedEndDate: dayFromToday(63),
       },
@@ -793,7 +812,7 @@ export const worksFixture: WorkDetail[] = [
     budgetItems: [
       {
         id: 9,
-        categoryName: "Demolições e Estrutura",
+        categoryName: "Estrutura e OSB",
         contractorId: 2,
         contractorName: "Reabilita Coimbra, Unipessoal",
         budgetedValue: 14000,
@@ -801,12 +820,13 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 0,
         invoicedValue: 0,
         paidValue: 0,
+        progressPercent: 0,
         plannedStartDate: dayFromToday(2),
         plannedEndDate: dayFromToday(63),
       },
       {
         id: 10,
-        categoryName: "Canalização e Climatização",
+        categoryName: "Loiças e Equipamentos",
         contractorId: 4,
         contractorName: "Climatização do Centro",
         budgetedValue: 11000,
@@ -814,6 +834,7 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 0,
         invoicedValue: 0,
         paidValue: 0,
+        progressPercent: 0,
       },
     ],
   },
@@ -838,7 +859,7 @@ export const worksFixture: WorkDetail[] = [
     budgetItems: [
       {
         id: 11,
-        categoryName: "Pinturas e Acabamentos",
+        categoryName: "Revestimentos",
         contractorId: 6,
         contractorName: "Pinturas & Remodelações Beira",
         budgetedValue: 8000,
@@ -846,6 +867,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 7800,
         invoicedValue: 7800,
         paidValue: 7800,
+        progressPercent: 100,
+        completed: true,
         plannedStartDate: dayFromToday(-198),
         plannedEndDate: dayFromToday(-152),
         realStartDate: dayFromToday(-193),
@@ -853,7 +876,7 @@ export const worksFixture: WorkDetail[] = [
       },
       {
         id: 12,
-        categoryName: "Carpintarias e Caixilharias",
+        categoryName: "Carpintaria",
         contractorId: 5,
         contractorName: "Carpintaria Moderna, Lda.",
         budgetedValue: 9500,
@@ -861,6 +884,8 @@ export const worksFixture: WorkDetail[] = [
         executedValue: 9200,
         invoicedValue: 9200,
         paidValue: 9200,
+        progressPercent: 100,
+        completed: true,
         plannedStartDate: dayFromToday(-273),
         plannedEndDate: dayFromToday(-198),
         realStartDate: dayFromToday(-269),
