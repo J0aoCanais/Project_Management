@@ -33,6 +33,7 @@ const paths = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   eyeOff: "M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2",
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  filter: "M3 5h18l-7 8v6l-4 2v-8L3 5Z",
 } as const;
 
 export type IconName = keyof typeof paths;
