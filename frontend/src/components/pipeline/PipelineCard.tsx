@@ -18,7 +18,8 @@ interface Props {
   secondaryLabel: string;
   secondaryValue: number;
   marginLabel: string;
-  marginValue: number;
+  /** `null` mostra "—" (valor que não foi possível calcular). */
+  marginValue: number | null;
   phaseIndex: number;
   daysInPhase: number;
   owner: string;
@@ -84,7 +85,7 @@ function PipelineCard({
       </dl>
       <div className="flex items-center justify-between border-y border-line py-2">
         <span className="text-[11px] text-muted">{marginLabel}</span>
-        <strong className="text-xs text-success tabular-nums">{formatMoney(marginValue)}</strong>
+        <strong className="text-xs text-success tabular-nums">{marginValue === null ? "—" : formatMoney(marginValue)}</strong>
       </div>
       <footer className="flex items-center gap-1 pt-2 text-[11px] text-muted">
         <Icon name="clock" size={14} />

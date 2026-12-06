@@ -21,7 +21,7 @@ function OpportunitiesTable({ cards, phases = OPPORTUNITY_PHASES }: Props) {
   { key: "typology", header: "Tipologia", render: (card) => card.typology },
   { key: "asking", header: "Preço pedido", align: "right", render: (card) => formatMoney(card.askingPrice) },
   { key: "vvr", header: "VVR", align: "right", render: (card) => formatMoney(card.vvr) },
-  { key: "profit", header: "Lucro estimado", align: "right", render: (card) => formatMoney(card.estimatedProfit) },
+  { key: "margin", header: "Margem do investidor ativo", align: "right", render: (card) => (card.activeInvestorMargin === null ? "—" : formatMoney(card.activeInvestorMargin)) },
   { key: "phase", header: "Fase", render: (card) => phases[card.phaseIndex]?.name ?? "—" },
   {
     key: "days",

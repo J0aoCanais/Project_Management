@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
@@ -40,7 +40,8 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "resumo";
-  const [pendingTab, setPendingTab] = useState<TabValue | null>(null);
+  /** Ação que não muda de página (avançar fase, gerar relatório) à espera de confirmação para descartar a análise. */
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   /** "Avançar fase" abre primeiro o Dialog da nota. */
@@ -52,11 +53,25 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const saveFinance = useSaveFinance();
   const closed = Boolean(detail.rejection || detail.operationId);
 
+  // Qualquer navegação com a análise por guardar pergunta antes: separadores, "Ver imóvel", "Voltar" e o "atrás" do browser.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      draft.dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  );
   const goToTab = (value: TabValue) => setParams({ tab: value }, { replace: true });
-  const requestTab = (value: TabValue) => {
-    if (tab === "analise-financeira" && draft.dirty) setPendingTab(value);
-    else goToTab(value);
+  /** Para as ações que não navegam: com alterações por guardar, pergunta primeiro. */
+  const guard = (action: () => void) => () => (draft.dirty ? setPendingAction(() => action) : action());
+  const stay = () => {
+    if (blocker.state === "blocked") blocker.reset();
+    setPendingAction(null);
   };
+  const leave = () => {
+    draft.discard();
+    if (blocker.state === "blocked") blocker.proceed();
+    pendingAction?.();
+    setPendingAction(null);
+  };
+  const openReport = guard(() => setReportOpen(true));
 
   const handleSave = () => {
     const sent = draft.current;
@@ -72,17 +87,17 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         detail={detail}
         backTo={backTo}
         busy={move.isPending || convert.isPending}
-        onReport={() => setReportOpen(true)}
+        onReport={openReport}
         onReject={() => setRejecting(true)}
-        onAdvance={() => setAdvancing(true)}
+        onAdvance={guard(() => setAdvancing(true))}
         onConvert={handleConvert}
       />
-      <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={() => setReportOpen(true)}>
+      <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={openReport}>
         Gerar relatório para investidores
       </Button>
       <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} convertFailed={convert.isError} />
       <PhaseStepper steps={phaseNames} current={detail.phaseIndex} startAt={1} />
-      <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={requestTab} />
+      <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={goToTab} />
 
       <div role="tabpanel">
         {tab === "resumo" && (
@@ -115,16 +130,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
       </div>
 
       {rejecting && <RejectOpportunityDialog opportunityId={detail.id} onClose={() => setRejecting(false)} />}
-      {pendingTab && (
-        <UnsavedChangesDialog
-          onStay={() => setPendingTab(null)}
-          onLeave={() => {
-            draft.discard();
-            goToTab(pendingTab);
-            setPendingTab(null);
-          }}
-        />
-      )}
+      {(blocker.state === "blocked" || pendingAction) && <UnsavedChangesDialog onStay={stay} onLeave={leave} />}
       {advancing && detail.phaseIndex < phaseNames.length - 1 && (
         <PhaseNoteDialog
           title="Avançar fase"
