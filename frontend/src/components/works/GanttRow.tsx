@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 
+import { formatPercent } from "../../lib/format";
 import { ganttRowDescription, type GanttScale } from "../../lib/gantt";
 import type { PillTone } from "../ui/Pill";
 import type { GanttRowData } from "./GanttChart";
@@ -29,12 +30,26 @@ const realTones: Record<PillTone, string> = {
   red: "bg-danger",
 };
 
+// Preenchimento da % concluída dentro da barra planeada.
+const progressTones: Record<PillTone, string> = {
+  neutral: "bg-muted/40",
+  blue: "bg-info/35",
+  brand: "bg-brand/35",
+  amber: "bg-warning/35",
+  green: "bg-success/35",
+  red: "bg-danger/35",
+};
+
 export const GANTT_LABEL_COLUMN = "grid grid-cols-[120px_minmax(0,1fr)] min-[721px]:grid-cols-[200px_minmax(0,1fr)]";
 
 function GanttRow({ row, scale, linkState }: Props) {
   const planned = row.planned && scale.span(row.planned);
   const real = row.real && scale.span(row.real);
-  const description = ganttRowDescription(row.planned, row.real, row.ongoing);
+  const description = ganttRowDescription(row.planned, row.real, row.ongoing, row.progress);
+  // A barra da % é a planeada; sem datas planeadas, usa-se a real.
+  const bar = planned || real;
+  const progress = row.progress === undefined ? undefined : Math.max(0, Math.min(100, row.progress));
+  const barEnd = bar ? bar.left + bar.width : 0;
 
   const content = (
     <>
@@ -46,10 +61,21 @@ function GanttRow({ row, scale, linkState }: Props) {
       </span>
       <span aria-hidden="true" className="relative block h-10">
         {planned && (
-          <i className={`absolute top-2.5 h-5 rounded-control ${plannedTones[row.tone]}`} style={{ left: `${planned.left}%`, width: `${planned.width}%` }} />
+          <i className={`absolute top-2.5 h-5 overflow-hidden rounded-control ${plannedTones[row.tone]}`} style={{ left: `${planned.left}%`, width: `${planned.width}%` }}>
+            {progress !== undefined && <i className={`block h-full ${progressTones[row.tone]}`} style={{ width: `${progress}%` }} />}
+          </i>
         )}
         {real && (
           <i className={`absolute top-[17px] h-1.5 rounded-control ${realTones[row.tone]}`} style={{ left: `${real.left}%`, width: `${real.width}%` }} />
+        )}
+        {bar && progress !== undefined && (
+          // Ao lado da barra; perto do fim do gráfico passa para dentro, encostada ao fim.
+          <b
+            className={`absolute top-3 text-[11px] leading-4 font-semibold whitespace-nowrap text-ink tabular-nums ${barEnd > 90 ? "pr-1" : "pl-1.5"}`}
+            style={barEnd > 90 ? { right: `${100 - barEnd}%` } : { left: `${barEnd}%` }}
+          >
+            {formatPercent(progress, progress % 1 ? 1 : 0)}
+          </b>
         )}
       </span>
     </>

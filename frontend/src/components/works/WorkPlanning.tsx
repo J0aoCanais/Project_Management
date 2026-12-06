@@ -1,6 +1,6 @@
 import type { WorkDetail } from "../../api/worksApi";
 import { todayIso } from "../../lib/format";
-import { budgetItemState } from "../../lib/workRules";
+import { budgetItemProgress, budgetItemState } from "../../lib/workRules";
 import Panel from "../ui/Panel";
 import GanttChart, { type GanttRowData } from "./GanttChart";
 import PlanningBar from "./PlanningBar";
@@ -22,6 +22,7 @@ function WorkPlanning({ work }: Props) {
       real: item.realStartDate ? [item.realStartDate, item.realEndDate ?? today] : undefined,
       ongoing,
       tone: WORK_STATE_TONES[budgetItemState(item, today)],
+      progress: budgetItemProgress(item),
     };
   });
 
@@ -34,7 +35,7 @@ function WorkPlanning({ work }: Props) {
       <Panel className="overflow-hidden">
         <div className="border-b border-line px-3.5 py-3">
           <h2 className="text-xs font-bold text-ink">Planeamento dos itens de orçamento</h2>
-          <p className="text-[11px] text-muted">As datas de cada item editam-se no separador Orçamento.</p>
+          <p className="text-[11px] text-muted">As datas e a % concluída de cada item editam-se no separador Orçamento.</p>
         </div>
         {rows.length > 0 ? (
           <GanttChart rows={rows} noun="Itens" today={today} />

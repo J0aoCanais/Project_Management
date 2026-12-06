@@ -17,6 +17,8 @@ export interface GanttRowData {
   ongoing?: boolean;
   tone: PillTone;
   href?: string;
+  /** % concluída (0–100): preenche a barra até aí e aparece ao lado dela e no texto alternativo. */
+  progress?: number;
 }
 
 interface Props {
@@ -59,6 +61,14 @@ function GanttChart({ rows, noun, today = todayIso(), linkState }: Props) {
               {item.label}
             </span>
           ))}
+          {rows.some((row) => row.progress !== undefined) && (
+            <span className="flex items-center gap-1.5">
+              <i className="h-3 w-5 rounded-control bg-line">
+                <i className="block h-full w-3 rounded-control bg-muted/40" />
+              </i>
+              % concluída
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <i className="h-3 w-px bg-brand" />
             Hoje

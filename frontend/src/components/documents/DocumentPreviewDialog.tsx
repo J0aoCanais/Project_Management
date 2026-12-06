@@ -9,8 +9,9 @@ interface Props {
 
 /** Pré-visualização de um documento: PDF num iframe, imagens ajustadas ao tamanho, outros tipos só para descarregar. */
 function DocumentPreviewDialog({ document, onClose }: Props) {
-  const url = documentFileUrl(document.id);
-  const kind = previewKind(document.fileType);
+  // Fotografias de exemplo trazem `url`; os ficheiros carregados nesta sessão têm um endereço local.
+  const url = document.url ?? documentFileUrl(document.id);
+  const kind = document.url && !document.fileType ? "image" : previewKind(document.fileType);
   const download = url && (
     <a href={url} download={document.name} className="inline-flex h-[34px] items-center rounded-control border border-line bg-white px-3 text-xs font-semibold hover:bg-surface">
       Descarregar
