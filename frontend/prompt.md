@@ -125,7 +125,7 @@ O mockup (`mockup/src`) é a referência visual. **Não tem de ser cópia exata,
 - **Nome (leads e contactos):** só letras, espaços, hífens, pontos e apóstrofos. **Palavras:** nenhum texto aceita palavras com mais de 40 caracteres sem espaços (partiam o layout).
 - **Contacto** (`contactRules.ts`): nome 2 a 80; email opcional, formato válido, até 120; telemóvel opcional com as regras acima; empresa até 80; NIF opcional, 9 dígitos com dígito de controlo válido; morada até 200; notas até 500; com consentimento RGPD o canal é obrigatório (a data é automática).
 - **Perfil de investidor** (`investorRules.ts`): capital disponível, montante mínimo e máximo em euros (`MONEY`), maiores que 0, com **mínimo ≤ máximo ≤ capital**; perfil de risco e estado da relação obrigatórios; prazos preferidos até 200.
-- **Investimento:** operação, tipo de retorno e data obrigatórios; valor comprometido > 0 (`MONEY`); participação > 0 e taxa entre 0 e 100 (`PERCENT`).
+- **Investimento:** operação, tipo de retorno e data obrigatórios; valor comprometido > 0 (`MONEY`); partilha de lucros e taxa entre 0 e 100 e participação > 0 (`PERCENT`).
 - **Obras:** **Nome da obra:** 3 a 80 caracteres. **Notas:** até 500 caracteres. **Datas:** data de fim ≥ data de início. **Orçamento:** categoria e empreiteiro até 80 caracteres; valores com `MONEY` (0 a 99 999 999 €); regras de negócio: pago ≤ faturado ≤ contratado e executado ≤ contratado.
 - Os erros aparecem por campo só depois de tentar submeter, em pt-PT. Se o servidor recusar, mostra-se um `Notice` no formulário.
 - Na importação de Excel, as linhas que não cumprem estas regras são ignoradas.

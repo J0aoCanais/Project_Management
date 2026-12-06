@@ -9,9 +9,10 @@ interface Props {
 
 const columns: TableColumn<Contact>[] = [
   { key: "name", header: "Nome", truncate: true, render: (contact) => contact.name },
+  // Em telemóvel, a 2.ª coluna aparece por baixo do nome: o telemóvel.
+  { key: "phone", header: "Telemóvel", render: (contact) => contact.phone || "—" },
   { key: "company", header: "Empresa", truncate: true, render: (contact) => contact.company || "—" },
   { key: "email", header: "Email", truncate: true, render: (contact) => contact.email || "—" },
-  { key: "phone", header: "Telemóvel", render: (contact) => contact.phone || "—" },
   { key: "zone", header: "Zona", truncate: true, render: (contact) => contact.zone || "—" },
   { key: "type", header: "Tipo", render: (contact) => <Pill>{contactType(contact)}</Pill> },
 ];

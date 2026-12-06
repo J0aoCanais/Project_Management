@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { usePhases, useUpdatePhase } from "../../hooks/useSettings";
-import { DEFAULT_MAX_DAYS_STALLED } from "../../lib/phases";
+import { DEFAULT_MAX_DAYS_STALLED, OPERATION_PHASES, OPPORTUNITY_PHASES } from "../../lib/phases";
 import EmptyState from "../ui/EmptyState";
 import ErrorState from "../ui/ErrorState";
 import FormField from "../ui/FormField";
@@ -38,7 +38,9 @@ function PhasesPanel() {
             onChange={(value) => setDrafts((previous) => ({ ...previous, [phase.id]: value }))}
             onBlur={() => {
               const value = drafts[phase.id] ?? phase.maxDaysStalled;
-              const savedValue = value === 0 ? DEFAULT_MAX_DAYS_STALLED : value;
+              const phaseDefault = [...OPPORTUNITY_PHASES, ...OPERATION_PHASES].find((item) => item.name === phase.name)?.maxDaysStalled
+                ?? DEFAULT_MAX_DAYS_STALLED;
+              const savedValue = value === 0 ? phaseDefault : value;
               const clearDraft = () => setDrafts((previous) => {
                 const next = { ...previous };
                 delete next[phase.id];
@@ -56,7 +58,7 @@ function PhasesPanel() {
   return (
     <Panel className="overflow-hidden">
       {update.isError && <div role="alert" className="p-3"><Notice tone="warning">Indique um número inteiro entre 1 e 365 dias.</Notice></div>}
-      <div className="p-3 text-[11px] text-muted">Os nomes e a ordem das fases são fixos. Sem configuração, o limite por omissão é {DEFAULT_MAX_DAYS_STALLED} dias; deixe o campo vazio para repor.</div>
+      <div className="p-3 text-[11px] text-muted">Os nomes e a ordem das fases são fixos. Os limites iniciais seguem o tempo máximo definido para cada fase; indique 0 para repor o valor inicial.</div>
       <Table columns={columns} rows={query.data} getRowKey={(phase) => phase.id} />
     </Panel>
   );

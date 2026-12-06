@@ -49,6 +49,8 @@ export interface Investment {
   id: number;
   operationCode: string;
   committedValue: number;
+  /** Partilha de lucros, em percentagem (0–100, 2 casas decimais). */
+  profitSharePercent: number;
   participationPercent: number;
   /** Juro fixo ou Participação nos lucros. */
   returnType: string;

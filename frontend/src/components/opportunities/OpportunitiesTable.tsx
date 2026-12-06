@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import type { OpportunityCard } from "../../api/opportunitiesApi";
 import { formatMoney } from "../../lib/format";
-import { isStalled, OPPORTUNITY_PHASES, type Phase } from "../../lib/phases";
+import { formatStalledDuration, isStalled, OPPORTUNITY_PHASES, type Phase } from "../../lib/phases";
 import Table, { type TableColumn } from "../ui/Table";
 
 interface Props {
@@ -21,13 +21,15 @@ function OpportunitiesTable({ cards, phases = OPPORTUNITY_PHASES }: Props) {
   { key: "typology", header: "Tipologia", render: (card) => card.typology },
   { key: "asking", header: "Preço pedido", align: "right", render: (card) => formatMoney(card.askingPrice) },
   { key: "vvr", header: "VVR", align: "right", render: (card) => formatMoney(card.vvr) },
-  { key: "profit", header: "Lucro estimado", align: "right", render: (card) => formatMoney(card.estimatedProfit) },
+  { key: "margin", header: "Margem do investidor ativo", align: "right", render: (card) => (card.activeInvestorMargin === null ? "—" : formatMoney(card.activeInvestorMargin)) },
   { key: "phase", header: "Fase", render: (card) => phases[card.phaseIndex]?.name ?? "—" },
   {
     key: "days",
-    header: "Dias",
+    header: "Tempo na fase",
     render: (card) => (
-      <span className={isStalled(phases[card.phaseIndex], card.daysInPhase) ? "font-semibold text-danger" : ""}>{card.daysInPhase}</span>
+      <span className={isStalled(phases[card.phaseIndex], card.daysInPhase) ? "font-semibold text-warning" : ""}>
+        {isStalled(phases[card.phaseIndex], card.daysInPhase) ? `Parada há ${formatStalledDuration(card.daysInPhase)}` : `${formatStalledDuration(card.daysInPhase)} nesta fase`}
+      </span>
     ),
   },
   ];

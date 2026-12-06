@@ -15,7 +15,7 @@ export function useFinanceDraft(detail: OpportunityDetail) {
   const current = draft ?? saved;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
-  // A navegação dentro da aplicação não se pode bloquear com BrowserRouter; isto cobre recarregar e fechar o separador.
+  // A navegação dentro da aplicação é bloqueada com o useBlocker (OpportunityDetailContent); isto cobre recarregar e fechar o separador.
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();

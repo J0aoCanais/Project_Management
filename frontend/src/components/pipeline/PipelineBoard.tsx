@@ -10,14 +10,20 @@ interface Props<T> {
   getDotClassName?: (index: number) => string | undefined;
   getItemId: (item: T) => string;
   getPhaseIndex: (item: T) => number;
+  isItemStalled?: (item: T, phase: Phase) => boolean;
   renderCard: (item: T) => ReactNode;
   onMove: (itemId: string, phaseIndex: number) => void;
 }
 
-function PipelineBoard<T>({ items, phases, startAt, getDotClassName, getItemId, getPhaseIndex, renderCard, onMove }: Props<T>) {
+function PipelineBoard<T>({ items, phases, startAt, getDotClassName, getItemId, getPhaseIndex, isItemStalled, renderCard, onMove }: Props<T>) {
   return (
     <KanbanBoard
-      columns={phases.map((phase, index) => ({ id: String(index), title: phase.name, dotClassName: getDotClassName?.(index) }))}
+      columns={phases.map((phase, index) => ({
+        id: String(index),
+        title: phase.name,
+        dotClassName: getDotClassName?.(index),
+        stalledCount: isItemStalled ? items.filter((item) => getPhaseIndex(item) === index && isItemStalled(item, phase)).length : undefined,
+      }))}
       items={items}
       startAt={startAt}
       getItemId={getItemId}
