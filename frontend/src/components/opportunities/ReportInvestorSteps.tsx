@@ -1,7 +1,6 @@
 import type { FinanceValues } from "../../api/opportunitiesApi";
 import type { FinanceResult } from "../../lib/finance";
 import { formatMoney, formatPercent } from "../../lib/format";
-import { effectivePassiveTax, netReturnWithRate } from "../../lib/taxRules";
 import type { ReportAudience } from "./ReportAudienceDialog";
 
 interface Props {
@@ -24,18 +23,17 @@ interface Step {
  * O cash-on-cash é calculado sobre o investimento total da operação, como na folha do cliente.
  */
 function ReportInvestorSteps({ values, result, audience, className }: Props) {
-  const net = netReturnWithRate({ grossProfit: result.companyProfit, investedCapital: result.cost, termMonths: values.termMonths, taxRate: effectivePassiveTax(values.passiveInvestorKind, values.termMonths, values.passiveInvestorTax) });
   const share = 100 - values.investorSharePercent;
   const steps: Step[] = [
-    { label: "O que se fatura", detail: `Venda prevista de ${formatMoney(values.expectedSalePrice)} menos ${formatMoney(result.cost)} de custos`, value: formatMoney(result.margin) },
+    { label: "O que se fatura", detail: `Venda prevista de ${formatMoney(values.expectedSalePrice)} menos ${formatMoney(result.cost)} de investimento e ${formatMoney(result.commission)} de comissão`, value: formatMoney(result.margin) },
     { label: `Menos IRC da operação (${values.ircPercent}%)`, value: formatMoney(-result.irc || 0) },
     { label: `A sua parte (${formatPercent(share, 0)})`, detail: `Do lucro depois de IRC, ${formatMoney(result.marginAfterTax)}; o investidor ativo fica com ${formatPercent(values.investorSharePercent, 0)}`, value: formatMoney(result.companyProfit) },
-    { label: `Menos o seu imposto (${formatPercent(effectivePassiveTax(values.passiveInvestorKind, values.termMonths, values.passiveInvestorTax), 0)})`, detail: values.passiveInvestorKind, value: formatMoney(-net.tax || 0) },
-    { label: "Quanto vai receber", value: formatMoney(net.netProfit), strong: true },
+    { label: `Menos o seu imposto (${formatPercent(result.passiveTaxRate, 0)})`, detail: values.passiveInvestorKind, value: formatMoney(-result.passiveTax || 0) },
+    { label: "Quanto vai receber", value: formatMoney(result.passiveNet), strong: true },
     {
       label: "Cash-on-cash · ROI anualizado",
       detail: values.termMonths > 0 ? `Num prazo de ${values.termMonths} ${values.termMonths === 1 ? "mês" : "meses"}` : undefined,
-      value: `${result.cost > 0 ? formatPercent(net.cashOnCash) : "—"} · ${result.cost > 0 && values.termMonths > 0 ? formatPercent(net.annualized) : "—"}`,
+      value: `${result.cost > 0 ? formatPercent(result.passiveCashOnCash) : "—"} · ${result.cost > 0 && values.termMonths > 0 ? formatPercent(result.passiveAnnualized) : "—"}`,
     },
   ];
   return (

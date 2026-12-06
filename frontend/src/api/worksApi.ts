@@ -11,6 +11,10 @@ export interface BudgetItem {
   executedValue: number;
   invoicedValue: number;
   paidValue: number;
+  /** % concluída da etapa (0–100), editável no formulário do item. */
+  progressPercent: number;
+  /** Categoria marcada como concluída no orçamento: conta como 100%. */
+  completed?: boolean;
   plannedStartDate?: string;
   plannedEndDate?: string;
   realStartDate?: string;
@@ -38,6 +42,7 @@ export interface WorkCard {
   totalExecuted: number;
   totalInvoiced: number;
   totalPaid: number;
+  /** % executada: média da % concluída das etapas, pesada pelo valor orçamentado (`weightedProgress`). */
   executedPercent: number;
 }
 
@@ -126,6 +131,11 @@ export async function markWorkCompleted(id: number): Promise<WorkDetail> {
 export async function saveBudgetItem(workId: number, item: NewBudgetItem): Promise<WorkDetail> {
   // POST /api/v1/works/:id/budget-items ou PATCH /api/v1/budget-items/:id
   return store.saveBudgetItem(workId, item);
+}
+
+export async function setBudgetItemCompleted(workId: number, itemId: number, completed: boolean): Promise<WorkDetail> {
+  // PATCH /api/v1/budget-items/:id
+  return store.setBudgetItemCompleted(workId, itemId, completed);
 }
 
 export async function deleteBudgetItem(workId: number, itemId: number): Promise<WorkDetail> {

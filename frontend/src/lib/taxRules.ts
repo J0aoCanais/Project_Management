@@ -57,12 +57,18 @@ export function caepFromTerm(termMonths: number): CaepTerm {
   return termMonths > 12 ? "Mais de 1 ano" : "Menos de 1 ano";
 }
 
-/** Uma empresa com prazo até 12 meses não paga imposto sobre a sua parte (regra do cliente; igual ao backend). */
+/** Prazo a partir do qual uma empresa deixa de pagar imposto sobre a sua parte, em meses. */
+export const PASSIVE_TAX_FREE_MONTHS = 12;
+
+/**
+ * Uma empresa com prazo de 12 meses ou mais não paga imposto sobre a sua parte; abaixo de 12 meses paga
+ * (regra do cliente, tarefa 12). O particular paga sempre.
+ */
 export function passiveTaxLocked(kind: InvestorKind, termMonths: number): boolean {
-  return kind === "Empresa" && termMonths <= 12;
+  return kind === "Empresa" && termMonths >= PASSIVE_TAX_FREE_MONTHS;
 }
 
-/** Imposto sugerido para o investidor passivo: particular paga IRS; empresa paga 0% até 12 meses e IRC acima disso. */
+/** Imposto sugerido para o investidor passivo: particular paga sempre IRS; empresa paga IRC abaixo de 12 meses e 0% a partir daí. */
 export function suggestedPassiveTax(kind: InvestorKind, termMonths: number): number {
   if (kind === "Particular") return IRS_RATE;
   return passiveTaxLocked(kind, termMonths) ? 0 : IRC_RATE;

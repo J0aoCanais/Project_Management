@@ -17,10 +17,7 @@ function FinanceResultsCard({ values, result }: Props) {
     { label: "Compra", value: values.purchasePrice },
     { label: "IMT, selo e escritura", value: values.imt + values.stampDuty + values.deedCosts },
     { label: "Obra", value: values.workCost },
-    { label: "Comissão imobiliária (c/ IVA)", value: result.commission },
     { label: "Outros custos", value: result.other },
-    // O IRC vem logo a seguir a "Outros custos", como na folha do cliente; não entra no investimento total.
-    { label: `IRC (${values.ircPercent}% do lucro)`, value: result.irc },
   ];
   return (
     <aside className="min-w-0 rounded-panel bg-results p-[22px] wrap-anywhere text-white tabular-nums">
@@ -28,7 +25,7 @@ function FinanceResultsCard({ values, result }: Props) {
       <small className="text-[11px] text-results-muted">Atualizada em tempo real</small>
 
       <div className="mt-5">
-        <span className="mb-1 block text-[11px] text-results-muted">Investimento total (sem IRC)</span>
+        <span className="mb-1 block text-[11px] text-results-muted">Investimento total</span>
         <strong className="text-lg">{formatMoney(result.cost)}</strong>
       </div>
       <ul className="m-0 mt-3 grid list-none gap-1.5 border-t border-results-line p-0 pt-2.5">
@@ -38,14 +35,17 @@ function FinanceResultsCard({ values, result }: Props) {
       </ul>
 
       <div className="mt-5 rounded-panel border border-results-line bg-results-raised p-[15px]">
-        <span className="mb-1 block text-[11px] text-results-muted">Margem estimada (antes de IRC)</span>
-        <strong className="block text-[26px] leading-tight text-results-accent">{formatMoney(result.margin)}</strong>
-        <small className="text-[11px] text-results-muted">
-          {values.expectedSalePrice > 0 ? formatPercent(result.marginOnSale) : "—"} sobre a venda
+        <span className="mb-1 block text-[11px] text-results-muted">Margem estimada (depois de IRC)</span>
+        <strong className="block text-[26px] leading-tight text-results-accent">{formatMoney(result.marginAfterTax)}</strong>
+        <small className="block text-[11px] text-results-muted">
+          {values.expectedSalePrice > 0 ? formatPercent(result.marginOnSale) : "—"} sobre a venda · antes de IRC: {formatMoney(result.margin)}
         </small>
+        {/* A comissão não é investimento, mas desconta na margem: venda − investimento total − comissão − IRC. */}
         <ul className="m-0 mt-3 grid list-none gap-1.5 border-t border-results-line p-0 pt-2.5">
-          <ResultsLine label={`IRC (${values.ircPercent}%)`} value={formatMoney(-result.irc || 0)} />
-          <ResultsLine label="Margem após IRC" value={formatMoney(result.marginAfterTax)} strong />
+          <ResultsLine label="Venda prevista" value={formatMoney(values.expectedSalePrice)} />
+          <ResultsLine label="Investimento total" value={formatMoney(-result.cost || 0)} />
+          <ResultsLine label="Comissão imobiliária (c/ IVA)" value={formatMoney(-result.commission || 0)} />
+          <ResultsLine label={`IRC (${values.ircPercent}% do lucro)`} value={formatMoney(-result.irc || 0)} />
         </ul>
       </div>
 

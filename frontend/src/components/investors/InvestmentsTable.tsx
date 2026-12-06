@@ -20,6 +20,7 @@ const percent = (value: number) => formatPercent(value, Number.isInteger(Math.ro
 const columns: TableColumn<Investment>[] = [
   { key: "operation", header: "Operação", render: (investment) => investment.operationCode },
   { key: "committed", header: "Valor comprometido", align: "right", render: (investment) => formatMoney(investment.committedValue) },
+  { key: "profitShare", header: "Partilha de lucros", align: "right", render: (investment) => percent(investment.profitSharePercent) },
   { key: "participation", header: "Participação", align: "right", render: (investment) => percent(investment.participationPercent) },
   { key: "returnType", header: "Tipo de retorno", render: (investment) => investment.returnType },
   { key: "rate", header: "Taxa", align: "right", render: (investment) => percent(investment.returnRate) },

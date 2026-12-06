@@ -29,8 +29,8 @@ function record(opportunity: OpportunityDetail, text: string): void {
   opportunity.activity.unshift({ date, text });
 }
 
-function toCard({ id, title, zone, typology, askingPrice, vvr, estimatedProfit, phaseIndex, daysInPhase, owner }: OpportunityDetail): OpportunityCard {
-  return { id, title, zone, typology, askingPrice, vvr, estimatedProfit, phaseIndex, daysInPhase, owner };
+function toCard({ id, title, zone, typology, askingPrice, vvr, activeInvestorMargin, phaseIndex, daysInPhase, owner }: OpportunityDetail): OpportunityCard {
+  return { id, title, zone, typology, askingPrice, vvr, activeInvestorMargin, phaseIndex, daysInPhase, owner };
 }
 
 export function listOpportunities() {
@@ -85,7 +85,7 @@ export async function addOpportunity(input: NewOpportunity) {
     typology: input.typology,
     askingPrice: input.askingPrice,
     vvr: input.vvr,
-    estimatedProfit: calcFinance(finance, []).margin,
+    activeInvestorMargin: calcFinance(finance, []).investorProfit,
     phaseIndex: 0,
     daysInPhase: 0,
     owner: { name: currentUserFixture.name },
@@ -169,7 +169,7 @@ export async function saveFinance(id: number, finance: FinanceValues, extraCosts
   if (Object.keys(financeErrors(finance)).length || Object.keys(extraCostErrors(extraCosts)).length) throw new ApiError(422, "Análise financeira inválida");
   opportunity.finance = structuredClone(finance);
   opportunity.extraCosts = structuredClone(extraCosts);
-  opportunity.estimatedProfit = calcFinance(finance, extraCosts).margin;
+  opportunity.activeInvestorMargin = calcFinance(finance, extraCosts).investorProfit;
   record(opportunity, "Análise financeira atualizada");
   return structuredClone(opportunity);
 }

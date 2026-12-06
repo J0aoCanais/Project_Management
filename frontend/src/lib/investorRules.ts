@@ -97,6 +97,7 @@ export function investmentErrors(investment: InvestmentInput): InvestmentErrors 
   return withoutEmpty<InvestmentErrors>({
     operationCode: investment.operationCode ? undefined : "Escolha a operação.",
     committedValue: positiveMoney(investment.committedValue) ? undefined : "Indique o valor comprometido.",
+    profitSharePercent: fitsRule(investment.profitSharePercent, PERCENT) ? undefined : "Partilha de lucros entre 0 e 100%.",
     participationPercent:
       investment.participationPercent > 0 && fitsRule(investment.participationPercent, PERCENT) ? undefined : "Indique a participação (até 100%).",
     returnType: investment.returnType ? undefined : "Escolha o tipo de retorno.",

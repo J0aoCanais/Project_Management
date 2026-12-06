@@ -10,7 +10,9 @@ interface Props {
 }
 
 const columns: TableColumn<Lead>[] = [
+  // Em telemóvel vê-se a 1.ª coluna, a 2.ª por baixo e a última à direita: nome, telemóvel e estado.
   { key: "name", header: "Nome", render: (lead) => lead.contactName },
+  { key: "phone", header: "Telemóvel", render: (lead) => lead.phone || "—" },
   { key: "consultant", header: "Consultor", render: (lead) => lead.consultant?.name ?? "—" },
   {
     key: "property",
@@ -33,10 +35,9 @@ const columns: TableColumn<Lead>[] = [
     render: (lead) => [lead.property?.askingPrice, lead.property?.vvr].map((value) => (value ? formatMoney(value) : "—")).join(" · "),
   },
   { key: "zone", header: "Zona", render: (lead) => lead.zone },
-  { key: "phone", header: "Telemóvel", render: (lead) => lead.phone },
   { key: "source", header: "Origem", render: (lead) => lead.source },
-  { key: "status", header: "Estado", render: (lead) => <LeadStatusPill status={lead.status} /> },
   { key: "date", header: "Data", render: (lead) => formatDate(new Date(lead.createdAt)) },
+  { key: "status", header: "Estado", render: (lead) => <LeadStatusPill status={lead.status} /> },
 ];
 
 function LeadsTable({ leads, onRowClick }: Props) {

@@ -6,6 +6,7 @@ export interface KanbanColumnConfig {
   id: string;
   title: string;
   dotClassName?: string;
+  stalledCount?: number;
 }
 
 interface Props<T> {
@@ -30,6 +31,7 @@ function KanbanBoard<T>({ columns, items, getItemId, getColumnId, renderCard, on
             key={column.id}
             title={`${startAt + index}. ${column.title}`}
             count={cards.length}
+            stalledCount={column.stalledCount}
             dotClassName={column.dotClassName}
             onDropItem={(itemId) => onMove(itemId, column.id)}
           >

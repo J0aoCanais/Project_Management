@@ -83,8 +83,8 @@ function FinanceAssumptionsForm({ values, errors, onChange }: Props) {
         </FormField>
         <p className="text-[11px] text-muted min-[721px]:col-span-2">
           {locked
-            ? `Empresa com prazo de ${values.termMonths} ${values.termMonths === 1 ? "mês" : "meses"} (até 12): o imposto é 0%.`
-            : `${values.passiveInvestorKind === "Empresa" ? `Empresa com prazo de ${values.termMonths} meses (mais de 12)` : "Particular"}: sugerido ${suggested}%; pode ser alterado.`}{" "}
+            ? `Empresa com prazo de ${values.termMonths} meses (12 ou mais): o imposto é 0%.`
+            : `${values.passiveInvestorKind === "Empresa" ? `Empresa com prazo de ${values.termMonths} ${values.termMonths === 1 ? "mês" : "meses"} (menos de 12)` : "Particular (paga sempre)"}: sugerido ${suggested}%; pode ser alterado.`}{" "}
           O imposto aplica-se só à parte do investidor passivo, depois do IRC da oportunidade.
         </p>
       </div>

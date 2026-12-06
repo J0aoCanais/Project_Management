@@ -2,7 +2,7 @@
 
 import type { NewBudgetItem } from "../api/worksApi";
 import { isValidIsoDate, toIsoDate } from "./format";
-import { BUDGET_CATEGORIES, budgetItemErrors, type WorkPeriod } from "./workRules";
+import { BUDGET_CATEGORIES, budgetItemErrors, normalizeBudgetCategory, type WorkPeriod } from "./workRules";
 
 export const BUDGET_IMPORT_COLUMNS = [
   "Categoria",
@@ -118,7 +118,8 @@ export function parseBudgetRows(rows: ImportRow[], period: WorkPeriod, contracto
 
       const contractorName = text(cells[1] ?? null);
       const item: NewBudgetItem = {
-        categoryName: text(cells[0] ?? null),
+        // Só as categorias da lista do cliente; aceita-as escritas com outras maiúsculas.
+        categoryName: normalizeBudgetCategory(text(cells[0] ?? null)),
         contractorName,
         contractorId: contractorIds.get(contractorName.toLowerCase()),
         budgetedValue: amounts[0],
@@ -126,6 +127,7 @@ export function parseBudgetRows(rows: ImportRow[], period: WorkPeriod, contracto
         executedValue: amounts[2],
         invoicedValue: amounts[3],
         paidValue: amounts[4],
+        progressPercent: 0,
         plannedStartDate: plannedStartDate ?? undefined,
         plannedEndDate: plannedEndDate ?? undefined,
       };

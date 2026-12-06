@@ -30,6 +30,7 @@ function NewInvestmentDrawer({ investorId, investorName, profile, onClose }: Pro
   const [values, setValues] = useState<InvestmentInput>(() => ({
     operationCode: "",
     committedValue: 0,
+    profitSharePercent: 0,
     participationPercent: 0,
     returnType: "",
     returnRate: 0,
@@ -67,6 +68,9 @@ function NewInvestmentDrawer({ investorId, investorName, profile, onClose }: Pro
         </FormField>
         <FormField label="Valor comprometido" error={error("committedValue")}>
           <NumberInput min={MONEY.min} max={MONEY.max} decimals={MONEY.decimals} suffix="€" value={values.committedValue} onChange={(value) => set("committedValue", value)} invalid={!!error("committedValue")} />
+        </FormField>
+        <FormField label="Partilha de lucros" error={error("profitSharePercent")}>
+          <NumberInput min={PERCENT.min} max={PERCENT.max} decimals={PERCENT.decimals} suffix="%" value={values.profitSharePercent} onChange={(value) => set("profitSharePercent", value)} invalid={!!error("profitSharePercent")} />
         </FormField>
         <FormField label="Participação" error={error("participationPercent")}>
           <NumberInput min={PERCENT.min} max={PERCENT.max} decimals={PERCENT.decimals} suffix="%" value={values.participationPercent} onChange={(value) => set("participationPercent", value)} invalid={!!error("participationPercent")} />
