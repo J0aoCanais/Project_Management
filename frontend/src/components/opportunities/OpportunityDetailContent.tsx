@@ -4,9 +4,11 @@ import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
 import { useConvertOpportunity, useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
-import { OPPORTUNITY_PHASES } from "../../lib/phases";
+import { usePhases } from "../../hooks/useSettings";
+import { formatStalledDuration, isStalled, OPPORTUNITY_PHASES } from "../../lib/phases";
 import DocumentsPanel from "../documents/DocumentsPanel";
 import Button from "../ui/Button";
+import Notice from "../ui/Notice";
 import PhaseStepper from "../ui/PhaseStepper";
 import Tabs from "../ui/Tabs";
 import FinanceAnalysis from "./FinanceAnalysis";
@@ -52,6 +54,12 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const convert = useConvertOpportunity();
   const saveFinance = useSaveFinance();
   const closed = Boolean(detail.rejection || detail.operationId);
+  const phasesQuery = usePhases();
+  const phases = OPPORTUNITY_PHASES.map((phase, index) => ({
+    ...phase,
+    maxDaysStalled: phasesQuery.data?.find((setting) => setting.position === index + 1)?.maxDaysStalled ?? phase.maxDaysStalled,
+  }));
+  const currentPhase = phases[detail.phaseIndex];
 
   // Qualquer navegação com a análise por guardar pergunta antes: separadores, "Ver imóvel", "Voltar" e o "atrás" do browser.
   const blocker = useBlocker(
@@ -95,6 +103,14 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
       <Button icon="file" className="mb-2.5 w-full min-[721px]:hidden" onClick={openReport}>
         Gerar relatório para investidores
       </Button>
+      {currentPhase && isStalled(currentPhase, detail.daysInPhase) && (
+        <div className="mb-3">
+          <Notice tone="warning">
+            Parada há {formatStalledDuration(detail.daysInPhase)} na fase {currentPhase.name}.
+            {" "}O limite desta fase é {currentPhase.maxDaysStalled} {currentPhase.maxDaysStalled === 1 ? "dia" : "dias"}.
+          </Notice>
+        </div>
+      )}
       <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} convertFailed={convert.isError} />
       <PhaseStepper steps={phaseNames} current={detail.phaseIndex} startAt={1} />
       <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={goToTab} />
