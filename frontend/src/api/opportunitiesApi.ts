@@ -1,4 +1,5 @@
 import { notifyNotConnected } from "../lib/backendNotice";
+import { calcFinance } from "../lib/finance";
 import { OPPORTUNITY_PHASES, phaseDisplayName } from "../lib/phases";
 import { IRC_RATE, effectivePassiveTax, suggestedPassiveTax, type InvestorKind } from "../lib/taxRules";
 import { ApiError, apiFetch } from "./client";
@@ -19,7 +20,11 @@ export interface OpportunityCard {
   typology: string;
   askingPrice: number;
   vvr: number;
-  estimatedProfit: number;
+  /**
+   * Margem do investidor ativo: margem depois de IRC × % do investidor ativo (`calcFinance().investorProfit`),
+   * igual à do detalhe. `null` quando não foi possível ler a análise financeira.
+   */
+  activeInvestorMargin: number | null;
   /** 0–7, índice em OPPORTUNITY_PHASES. */
   phaseIndex: number;
   daysInPhase: number;
@@ -145,6 +150,7 @@ interface ApiListItem {
   expected_sale_price: string | null;
   purchase_price: string | null;
   days_in_phase: number | null;
+  /** Lucro calculado pelo backend com regras próprias: não se usa, para a lista e o detalhe darem o mesmo valor. */
   profit: string | null;
 }
 
@@ -200,7 +206,7 @@ function titleOf(property: ApiPropertySummary, code: string) {
   return property.address || [property.property_type, property.typology, property.zone?.name].filter(Boolean).join(" · ") || code;
 }
 
-function toCard(item: ApiListItem): OpportunityCard {
+function toCard(item: ApiListItem, activeInvestorMargin: number | null): OpportunityCard {
   return {
     id: item.id,
     title: titleOf(item.property, item.code),
@@ -208,7 +214,7 @@ function toCard(item: ApiListItem): OpportunityCard {
     typology: item.property.typology ?? "",
     askingPrice: num(item.purchase_price),
     vvr: num(item.expected_sale_price),
-    estimatedProfit: num(item.profit),
+    activeInvestorMargin,
     phaseIndex: phaseIndexOf(item.phase),
     daysInPhase: item.days_in_phase ?? 0,
     // O backend ainda não tem responsável (gestor) da oportunidade.
@@ -261,13 +267,30 @@ function financeToApi(finance: FinanceValues, extraCosts: ExtraCost[]) {
 
 // ---- Pedidos ----
 
+/**
+ * A lista do backend não traz os custos (IMT, obra, comissão, outros custos…) nem as percentagens, por isso lê-se
+ * a análise de cada oportunidade e a margem sai do mesmo `calcFinance` do detalhe.
+ * TODO: quando a lista do backend trouxer estes campos, deixar de fazer um pedido por oportunidade.
+ */
+async function activeInvestorMargin(id: number): Promise<number | null> {
+  try {
+    const { data } = await apiFetch<{ data: ApiFinance }>(`/opportunities/${id}/finance`);
+    const { finance, extraCosts } = financeFromApi(data);
+    return calcFinance(finance, extraCosts).investorProfit;
+  } catch {
+    return null;
+  }
+}
+
 export async function getOpportunities(): Promise<OpportunityCard[]> {
-  const cards: OpportunityCard[] = [];
+  const items: ApiListItem[] = [];
   for (let page = 1; ; page += 1) {
     const result = await apiFetch<Paginated<ApiListItem>>(`/opportunities/?page=${page}&per_page=100`);
-    cards.push(...result.data.map(toCard));
-    if (!result.pagination.has_next) return cards;
+    items.push(...result.data);
+    if (!result.pagination.has_next) break;
   }
+  const margins = await Promise.all(items.map((item) => activeInvestorMargin(item.id)));
+  return items.map((item, index) => toCard(item, margins[index]));
 }
 
 export async function getOpportunity(id: number): Promise<OpportunityDetail> {
@@ -278,7 +301,6 @@ export async function getOpportunity(id: number): Promise<OpportunityDetail> {
   ]);
   const data = summary.data;
   const { finance: values, extraCosts } = financeFromApi(finance.data);
-  const profit = values.expectedSalePrice - values.purchasePrice;
   const enteredAt = history.data[0]?.changed_at ?? data.last_activity_at;
   return {
     id: data.id,
@@ -287,7 +309,7 @@ export async function getOpportunity(id: number): Promise<OpportunityDetail> {
     typology: data.property.typology ?? "",
     askingPrice: num(data.property.asking_price),
     vvr: num(data.property.vvr),
-    estimatedProfit: profit > 0 ? (profit * (100 - values.ircPercent)) / 100 : profit,
+    activeInvestorMargin: calcFinance(values, extraCosts).investorProfit,
     phaseIndex: phaseIndexOf(data.phase),
     daysInPhase: enteredAt ? Math.max(0, Math.floor((Date.now() - new Date(enteredAt).getTime()) / 86_400_000)) : 0,
     owner: { name: "—" },

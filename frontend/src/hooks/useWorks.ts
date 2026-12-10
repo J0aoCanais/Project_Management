@@ -10,6 +10,7 @@ import {
   importBudgetItems,
   markWorkCompleted,
   saveBudgetItem,
+  setBudgetItemCompleted,
   updateWork,
   type BudgetImportMode,
   type NewBudgetItem,
@@ -86,6 +87,18 @@ export function useSaveBudgetItem(workId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (item: NewBudgetItem) => saveBudgetItem(workId, item),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["works"] });
+      void queryClient.invalidateQueries({ queryKey: ["work", workId] });
+    },
+  });
+}
+
+/** Marcar uma categoria do orçamento como concluída ou reabri-la. */
+export function useSetBudgetItemCompleted(workId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, completed }: { itemId: number; completed: boolean }) => setBudgetItemCompleted(workId, itemId, completed),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });

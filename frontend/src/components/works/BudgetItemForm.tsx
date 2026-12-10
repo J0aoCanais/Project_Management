@@ -5,6 +5,7 @@ import { useWorkOptions } from "../../hooks/useWorks";
 import {
   BUDGET_CATEGORIES,
   MONEY,
+  PROGRESS,
   budgetItemErrors,
   type BudgetItemValues,
   type WorkPeriod,
@@ -44,6 +45,9 @@ function BudgetItemForm({
   const [executedValue, setExecutedValue] = useState(initialValues?.executedValue ?? 0);
   const [invoicedValue, setInvoicedValue] = useState(initialValues?.invoicedValue ?? 0);
   const [paidValue, setPaidValue] = useState(initialValues?.paidValue ?? 0);
+  const [progressPercent, setProgressPercent] = useState(initialValues?.progressPercent ?? 0);
+  // Uma categoria marcada como concluída no orçamento conta como 100%; reabre-se na tabela.
+  const completed = Boolean(initialValues?.completed);
   const [dates, setDates] = useState<BudgetItemDates>({
     plannedStartDate: initialValues?.plannedStartDate ?? "",
     plannedEndDate: initialValues?.plannedEndDate ?? "",
@@ -60,6 +64,7 @@ function BudgetItemForm({
     executedValue,
     invoicedValue,
     paidValue,
+    progressPercent,
     ...dates,
   };
 
@@ -83,6 +88,7 @@ function BudgetItemForm({
       executedValue: values.executedValue,
       invoicedValue: values.invoicedValue,
       paidValue: values.paidValue,
+      progressPercent: values.progressPercent ?? 0,
       plannedStartDate: dates.plannedStartDate || undefined,
       plannedEndDate: dates.plannedEndDate || undefined,
       realStartDate: dates.realStartDate || undefined,
@@ -178,6 +184,23 @@ function BudgetItemForm({
           />
         </FormField>
       </div>
+
+      <FormField
+        label={completed ? "% concluída (categoria concluída)" : "% concluída"}
+        error={showErrors ? errors.progressPercent : undefined}
+        className="min-[721px]:max-w-[50%]"
+      >
+        <NumberInput
+          value={completed ? 100 : progressPercent}
+          onChange={setProgressPercent}
+          suffix="%"
+          min={PROGRESS.min}
+          max={PROGRESS.max}
+          decimals={PROGRESS.decimals}
+          disabled={completed}
+          invalid={showErrors && !!errors.progressPercent}
+        />
+      </FormField>
 
       <BudgetItemDateFields
         values={dates}

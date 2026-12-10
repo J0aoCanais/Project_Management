@@ -30,6 +30,8 @@ export interface DocumentRecord {
   expiryDate?: string;
   /** Fase de uma fotografia de obra: Antes, Durante ou Depois (`photo_stage`). */
   photoStage?: string;
+  /** Endereço do ficheiro para pré-visualizar (imagens). */
+  url?: string;
   owner: DocumentOwner & Omit<OwnerRef, "id">;
 }
 

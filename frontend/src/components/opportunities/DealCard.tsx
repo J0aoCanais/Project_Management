@@ -20,8 +20,8 @@ function DealCard({ card, phases, onMove }: Props) {
       primaryValue={card.askingPrice}
       secondaryLabel="Preço expectado"
       secondaryValue={card.vvr}
-      marginLabel="Margem prevista (após IRC)"
-      marginValue={card.estimatedProfit}
+      marginLabel="Margem do investidor ativo"
+      marginValue={card.activeInvestorMargin}
       phaseIndex={card.phaseIndex}
       daysInPhase={card.daysInPhase}
       owner={card.owner.name}

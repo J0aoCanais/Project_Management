@@ -71,16 +71,23 @@ export function expiryDateError(expiryDate: string | undefined): string | undefi
   return isValidIsoDate(expiryDate) ? undefined : "Data de validade inválida.";
 }
 
-/** Tipos de documento que são fotografias e pedem a fase (Antes, Durante, Depois). */
-export const PHOTO_DOCUMENT_TYPES = ["Fotografia de obra"];
+/** Tipos de documento que são fotografias (mostradas em galeria, como as do imóvel na oportunidade). */
+export const PHOTO_DOCUMENT_TYPES = ["Fotografia de obra", "Fotografia do imóvel"];
+
+/** Fotografias que pedem a fase (Antes, Durante, Depois): só as de obra. */
+export const STAGED_PHOTO_TYPES = ["Fotografia de obra"];
 
 export function isPhotoType(type: string): boolean {
   return PHOTO_DOCUMENT_TYPES.includes(type);
 }
 
-/** Erro da fase de uma fotografia: obrigatória nas fotografias, proibida nos outros tipos. */
+export function needsPhotoStage(type: string): boolean {
+  return STAGED_PHOTO_TYPES.includes(type);
+}
+
+/** Erro da fase de uma fotografia: obrigatória nas fotografias de obra, proibida nos outros tipos. */
 export function photoStageError(type: string, photoStage: string | undefined): string | undefined {
-  if (!isPhotoType(type)) return photoStage ? "Só as fotografias têm fase." : undefined;
+  if (!needsPhotoStage(type)) return photoStage ? "Só as fotografias de obra têm fase." : undefined;
   if (!photoStage) return "Escolha a fase da fotografia.";
   return (PHOTO_STAGES as readonly string[]).includes(photoStage) ? undefined : "Fase inválida.";
 }

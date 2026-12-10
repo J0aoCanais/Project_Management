@@ -12,7 +12,7 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   /** Texto simples (valor = texto) ou `{ value, label }`. */
-  options: (string | SelectOption)[];
+  options: readonly (string | SelectOption)[];
   placeholder?: string;
   label?: string;
   className?: string;

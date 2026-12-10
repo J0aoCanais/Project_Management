@@ -37,6 +37,7 @@ def create_app(config_class=Config):
     from .opportunities.routes import opportunities_bp
     from .zones.routes import zones_bp
     from .configs.routes import configs_bp
+    from .investors.routes import investors_bp
     from .works.routes import works_bp
  
     app.register_blueprint(demos_bp, url_prefix="/api/demos")           # /, /health, /account
@@ -47,8 +48,9 @@ def create_app(config_class=Config):
     app.register_blueprint(properties_bp, url_prefix="/api/properties")
     app.register_blueprint(opportunities_bp, url_prefix="/api/opportunities")
     app.register_blueprint(zones_bp, url_prefix="/api/zones")
+    app.register_blueprint(investors_bp, url_prefix="/api/investors")
     app.register_blueprint(works_bp, url_prefix="/api/works")
- 
+
     register_security_hooks(app)
  
     from .cli import register_cli

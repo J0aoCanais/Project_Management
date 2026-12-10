@@ -1,5 +1,5 @@
 import { todayIso } from "../../lib/format";
-import { budgetItemErrors, workFormErrors, workPeriod } from "../../lib/workRules";
+import { budgetItemErrors, normalizeBudgetCategory, weightedProgress, workFormErrors, workPeriod } from "../../lib/workRules";
 import { workOptionsFixture, worksFixture } from "../../temp";
 import { ApiError } from "../client";
 import type {
@@ -24,9 +24,8 @@ function recalculateTotals(work: WorkDetail): void {
   work.totalExecuted = items.reduce((sum, item) => sum + (item.executedValue || 0), 0);
   work.totalInvoiced = items.reduce((sum, item) => sum + (item.invoicedValue || 0), 0);
   work.totalPaid = items.reduce((sum, item) => sum + (item.paidValue || 0), 0);
-
-  const base = work.totalContracted > 0 ? work.totalContracted : work.totalBudget;
-  work.executedPercent = base > 0 ? Math.min(100, Math.round((work.totalExecuted / base) * 1000) / 10) : 0;
+  // % executada = média das etapas pesada pelo valor orçamentado.
+  work.executedPercent = weightedProgress(items);
 }
 
 function find(id: number): WorkDetail {
@@ -103,9 +102,9 @@ export async function getStats(): Promise<WorkStatsSummary> {
 
   const activeCount = works.filter((w) => w.state === "Em curso" || w.state === "Atrasada").length;
   const totalBudget = works.reduce((sum, w) => sum + w.totalBudget, 0);
-  const totalExecuted = works.reduce((sum, w) => sum + w.totalExecuted, 0);
   const totalPaid = works.reduce((sum, w) => sum + w.totalPaid, 0);
-  const executedPercent = totalBudget > 0 ? Math.round((totalExecuted / totalBudget) * 1000) / 10 : 0;
+  // A mesma média pesada das etapas, agora com as etapas de todas as obras.
+  const executedPercent = weightedProgress(works.flatMap((w) => w.budgetItems));
 
   return {
     activeCount,
@@ -218,7 +217,8 @@ export async function markCompleted(id: number): Promise<WorkDetail> {
 }
 
 /** Valida e grava um item na obra (sem esperar pela resposta simulada). */
-function storeBudgetItem(work: WorkDetail, item: NewBudgetItem): void {
+function storeBudgetItem(work: WorkDetail, input: NewBudgetItem): void {
+  const item = { ...input, categoryName: normalizeBudgetCategory(input.categoryName) };
   const errors = budgetItemErrors(item, workPeriod(work, todayIso()));
   if (Object.keys(errors).length > 0) {
     throw new ApiError(422, Object.values(errors)[0]);
@@ -264,6 +264,16 @@ export async function importBudgetItems(workId: number, items: NewBudgetItem[], 
 
   if (mode === "replace") work.budgetItems = [];
   items.forEach((item) => storeBudgetItem(work, { ...item, id: undefined }));
+  recalculateTotals(work);
+  return structuredClone(work);
+}
+
+export async function setBudgetItemCompleted(workId: number, itemId: number, completed: boolean): Promise<WorkDetail> {
+  await respond(null);
+  const work = find(workId);
+  const item = work.budgetItems.find((b) => b.id === itemId);
+  if (!item) throw new ApiError(404, "Categoria de orçamento não encontrada");
+  item.completed = completed;
   recalculateTotals(work);
   return structuredClone(work);
 }

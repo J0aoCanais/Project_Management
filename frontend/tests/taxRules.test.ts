@@ -8,6 +8,7 @@ import {
   caepFromTerm,
   effectivePassiveTax,
   netReturnWithRate,
+  passiveTaxLocked,
   suggestedPassiveTax,
   fromPassiveProfile,
   netReturn,
@@ -94,13 +95,31 @@ test("passive_investor_profile: os 3 valores do backend fazem ida e volta", () =
 test("o CAEP deduz-se do prazo: mais de 12 meses é superior a um ano", () => {
   assert.equal(caepFromTerm(12), "Menos de 1 ano");
   assert.equal(caepFromTerm(13), "Mais de 1 ano");
-  assert.equal(suggestedPassiveTax("Empresa", 6), 0);
+});
+
+test("empresa: com prazo inferior a 12 meses paga imposto (editável)", () => {
+  assert.equal(passiveTaxLocked("Empresa", 1), false);
+  assert.equal(passiveTaxLocked("Empresa", 11), false);
+  assert.equal(suggestedPassiveTax("Empresa", 6), 19);
+  assert.equal(suggestedPassiveTax("Empresa", 11), 19);
+  assert.equal(effectivePassiveTax("Empresa", 6, 15), 15);
+});
+
+test("empresa: com 12 meses ou mais o imposto é 0%, mesmo que se tenha escrito outro valor", () => {
+  assert.equal(passiveTaxLocked("Empresa", 12), true);
+  assert.equal(passiveTaxLocked("Empresa", 18), true);
   assert.equal(suggestedPassiveTax("Empresa", 12), 0);
-  assert.equal(suggestedPassiveTax("Empresa", 18), 19);
+  assert.equal(suggestedPassiveTax("Empresa", 18), 0);
   assert.equal(effectivePassiveTax("Empresa", 12, 19), 0);
-  assert.equal(effectivePassiveTax("Empresa", 13, 15), 15);
-  assert.equal(effectivePassiveTax("Particular", 6, 28), 28);
-  assert.equal(suggestedPassiveTax("Particular", 18), 28);
+  assert.equal(effectivePassiveTax("Empresa", 24, 15), 0);
+});
+
+test("particular: paga sempre, em qualquer prazo (editável)", () => {
+  for (const term of [1, 6, 11, 12, 13, 24]) {
+    assert.equal(passiveTaxLocked("Particular", term), false);
+    assert.equal(suggestedPassiveTax("Particular", term), 28);
+    assert.equal(effectivePassiveTax("Particular", term, 25), 25);
+  }
 });
 
 test("IRC editável por oportunidade, antes da divisão", () => {

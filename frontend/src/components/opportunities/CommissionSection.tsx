@@ -18,7 +18,7 @@ const rate = (value: number) => formatPercent(value, Number.isInteger(value) ? 0
 
 function CommissionSection({ values, commission, errors, onChange }: Props) {
   return (
-    <FinanceSection title="Comissão imobiliária" description="Percentagem sobre o preço de venda previsto, acrescida de IVA. Entra no custo total.">
+    <FinanceSection title="Comissão imobiliária" description="Percentagem sobre o preço de venda previsto, acrescida de IVA. Não entra no investimento total, mas desconta na margem.">
       <div className="mt-3 grid items-end gap-3.5 min-[721px]:grid-cols-3">
         <FormField label="Comissão (%)" error={errors.commissionPercent}>
           <NumberInput

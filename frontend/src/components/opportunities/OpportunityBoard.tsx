@@ -1,5 +1,5 @@
 import type { OpportunityCard } from "../../api/opportunitiesApi";
-import { OPPORTUNITY_PHASES, type Phase } from "../../lib/phases";
+import { isStalled, OPPORTUNITY_PHASES, type Phase } from "../../lib/phases";
 import PipelineBoard from "../pipeline/PipelineBoard";
 import DealCard from "./DealCard";
 
@@ -20,6 +20,7 @@ function OpportunityBoard({ cards, phases = OPPORTUNITY_PHASES, onMove }: Props)
       getDotClassName={dotFor}
       getItemId={(card) => String(card.id)}
       getPhaseIndex={(card) => card.phaseIndex}
+      isItemStalled={(card, phase) => isStalled(phase, card.daysInPhase)}
       renderCard={(card) => <DealCard card={card} phases={phases} onMove={(phaseIndex) => onMove(card.id, phaseIndex)} />}
       onMove={(itemId, phaseIndex) => onMove(Number(itemId), phaseIndex)}
     />

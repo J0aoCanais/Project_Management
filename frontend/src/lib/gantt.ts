@@ -1,6 +1,6 @@
 // Escala do diagrama de Gantt: datas "aaaa-mm-dd" → posição em percentagem do eixo.
 
-import { daysBetween, formatIsoDate, formatMonth } from "./format";
+import { daysBetween, formatIsoDate, formatMonth, formatPercent } from "./format";
 
 export type GanttZoom = "month" | "quarter";
 
@@ -83,10 +83,11 @@ export function buildGanttScale(dates: string[], zoom: GanttZoom, today: string)
 }
 
 /** Texto alternativo de uma linha: "Planeado 01/03/2026–30/06/2026, real 10/03/2026–em curso". */
-export function ganttRowDescription(planned?: DateRange, real?: DateRange, ongoing = false): string {
+export function ganttRowDescription(planned?: DateRange, real?: DateRange, ongoing = false, progress?: number): string {
   const parts = [
     planned ? `Planeado ${formatIsoDate(planned[0])}–${formatIsoDate(planned[1])}` : "Sem datas planeadas",
     real ? `real ${formatIsoDate(real[0])}–${ongoing ? "em curso" : formatIsoDate(real[1])}` : "ainda sem início real",
+    ...(progress === undefined ? [] : [`${formatPercent(progress, progress % 1 ? 1 : 0)} concluído`]),
   ];
   return parts.join(", ");
 }
