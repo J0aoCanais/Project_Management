@@ -31,6 +31,8 @@ def _id(**kwargs):
 
 class BaseSchema(Schema):
     """Shared behaviour: trim strings, turn blank strings into None."""
+
+    no_strip = ()
  
     class Meta:
         unknown = "raise"  # reject unexpected fields explicitly
@@ -41,7 +43,7 @@ class BaseSchema(Schema):
             return data  # let marshmallow report the type error
         cleaned = {}
         for key, value in data.items():
-            if isinstance(value, str):
+            if isinstance(value, str)and key not in self.no_strip:
                 value = value.strip()
                 field = self.fields.get(key)
                 if value == "" and field is not None and field.allow_none:
