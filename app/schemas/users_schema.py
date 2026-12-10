@@ -87,11 +87,6 @@ class UserListQuerySchema(BaseSchema):
         unknown = EXCLUDE
 
     q = fields.String(load_default=None, validate=validate.Length(min=2, max=512))  # username or email
-    access_level = fields.String(load_default=None, validate=validate.OneOf(ALLOWED_ACCESS_LEVELS))
-    include_deleted = fields.Boolean(load_default=False)
-
-    sort = fields.String(load_default="username", validate=validate.OneOf(USER_SORTABLE_FIELDS))
-    order = fields.String(load_default="asc", validate=validate.OneOf(("asc", "desc")))
 
     page = fields.Integer(load_default=1, validate=validate.Range(min=1))
     per_page = fields.Integer(load_default=20, validate=validate.Range(min=1, max=100))
@@ -111,5 +106,4 @@ class UserResponseSchema(Schema):
     email = fields.String()
     access_level = fields.String()
     last_login = fields.DateTime(allow_none=True)
-    is_active = fields.Function(lambda user: user.deleted_at is None)
     contact = fields.Nested(UserContactSummarySchema, allow_none=True)

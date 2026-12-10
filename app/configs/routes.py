@@ -2,10 +2,14 @@ from http import HTTPStatus
 from flask import Blueprint, request, jsonify
 from marshmallow import ValidationError
 from sqlalchemy.exc import IntegrityError
+from datetime import datetime, timezone
+from flask_login import current_user
+from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
 
-from ..extensions import db
+from ..extensions import db, limiter
 from ..models import LeadSource
-from ..security import owner_required
+from ..security import owner_required, hash_password, verify_password
 from ..schemas.leads_schema import (
     LeadSourceResponseSchema,
     LeadSourceCreateSchema,
@@ -99,3 +103,124 @@ def update_lead_source(lead_source_id: int):
     except Exception:
         db.session.rollback()
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+    
+
+##########################
+# User profiles endpoints
+#########################
+
+from ..models import Contact, User
+from ..schemas.users_schema import (
+    UserCreateSchema,
+    UserListQuerySchema,
+    UserResponseSchema,
+    UserUpdateSchema,
+)
+ 
+user_create_schema = UserCreateSchema()
+user_update_schema = UserUpdateSchema()
+user_list_schema = UserListQuerySchema()
+user_response_schema = UserResponseSchema()
+users_response_schema = UserResponseSchema(many=True)
+ 
+OWNER_LEVEL = "owner"
+INVESTOR_LEVEL = "investor"
+INVESTOR_ROLE_NAME = "investidor"
+ 
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+ 
+ 
+def _is_owner() -> bool:
+    return current_user.access_level == OWNER_LEVEL
+ 
+ 
+def _get_active_user(user_id: int):
+    return db.session.scalar(
+        db.select(User)
+        .options(selectinload(User.contact))
+        .where(User.id == user_id)
+    )
+ 
+ 
+def _can_see(user) -> bool:
+    return _is_owner() or user.id == current_user.id
+ 
+ 
+def _json_object_or_error():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return None, (
+            jsonify({"errors": {"body": ["Request body must be a JSON object"]}}),
+            HTTPStatus.BAD_REQUEST,
+        )
+    return payload, None
+ 
+ 
+# --------------------------------------------------------------------------- #
+# GET endpoints
+# --------------------------------------------------------------------------- #
+@configs_bp.get("/users")
+@configs_bp.route("/users/", methods=["GET"])
+@owner_required
+def get_users_list():
+    """Paginated list of user profiles. Optional: ?q=&page=&per_page="""
+    try:
+        params = user_list_schema.load(request.args.to_dict())
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+ 
+    stmt = db.select(User).join(User.contact)
+ 
+    if params["q"]:
+        pattern = f"%{_escape_like(params['q'])}%"
+        stmt = stmt.where(
+            or_(
+                User.username.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+            )
+        )
+
+    stmt = stmt.order_by(Contact.name.asc(), User.id.asc())
+ 
+    pagination = db.paginate(stmt, page=params["page"], per_page=params["per_page"], error_out=False)
+ 
+    return jsonify(
+        {
+            "data": users_response_schema.dump(pagination.items),
+            "pagination": {
+                "page": pagination.page,
+                "per_page": pagination.per_page,
+                "total": pagination.total,
+                "pages": pagination.pages,
+                "has_next": pagination.has_next,
+                "has_prev": pagination.has_prev,
+            },
+        }
+    ), HTTPStatus.OK
+ 
+ 
+@configs_bp.get("/users/<int:user_id>")
+@configs_bp.route("/users/<int:user_id>/", methods=["GET"])
+@owner_required
+def get_user(user_id: int):
+    """A user profile: the owner can read any, everyone else only their own.
+    Other people's profiles answer 404, so ids can't be probed."""
+    user = _get_active_user(user_id)
+    if user is None:
+        return jsonify({"errors": {"id": ["User not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify(user_response_schema.dump(user)), HTTPStatus.OK
+ 
+ 
+@configs_bp.get("/user")
+def get_current_user():
+    """The logged-in user's own profile. Returns only access_level, username and email """
+    user = _get_active_user(current_user.id)
+    if user is None:
+        return jsonify({"errors": {"id": ["User not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify(UserResponseSchema(only=("access_level", "username", "email")).dump(user)), HTTPStatus.OK
+ 
+ 
