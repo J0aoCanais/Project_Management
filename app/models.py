@@ -47,7 +47,7 @@ financing_financial_movement = Table(
 users_audit_log = Table(
     "users_audit_log",
     Base.metadata,
-    Column("users_id", BigInteger, ForeignKey("users.id"), nullable=False),
+    Column("users_id", BigInteger, ForeignKey("users.id", ondelete="CASCADE")),
     Column("audit_log_id", BigInteger, ForeignKey("audit_log.id"), primary_key=True),
 )
 
@@ -289,7 +289,7 @@ class User(UserMixin, Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime)
 
     audit_logs: Mapped[List["AuditLog"]] = relationship(
-        secondary=users_audit_log, back_populates="user"
+        secondary=users_audit_log, back_populates="user", passive_deletes="all"
     )
     contact: Mapped[Optional["Contact"]] = relationship(
         secondary=users_contact, back_populates="user", uselist=False
