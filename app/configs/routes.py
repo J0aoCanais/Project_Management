@@ -224,3 +224,80 @@ def get_current_user():
     return jsonify(UserResponseSchema(only=("access_level", "username", "email")).dump(user)), HTTPStatus.OK
  
  
+# --------------------------------------------------------------------------- #
+# Create / update
+# --------------------------------------------------------------------------- #
+@configs_bp.post("/users")
+@configs_bp.route("/users/", methods=["POST"])
+@owner_required
+def create_user():
+    """Create an investor account for an existing investor contact.
+ 
+    Body: contact_id, username, password.
+    Server-set: email (from the contact), access_level (investor).
+    """
+    payload, error = _json_object_or_error()
+    if error:
+        return error
+ 
+    try:
+        data = user_create_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+ 
+    contact = db.session.scalar(
+        db.select(Contact).where(Contact.id == data["contact_id"], Contact.deleted_at.is_(None))
+    )
+    if contact is None:
+        return jsonify({"errors": {"contact_id": ["Contact not found"]}}), HTTPStatus.BAD_REQUEST
+ 
+    problems = {}
+    if not any((role.name or "").lower() == INVESTOR_ROLE_NAME for role in contact.roles):
+        problems["contact_id"] = ["Contact is not an investor"]
+    elif not contact.email:
+        problems["contact_id"] = ["Contact has no email address; add one first"]
+    if problems:
+        return jsonify({"errors": problems}), HTTPStatus.BAD_REQUEST
+ 
+    email = contact.email.strip().lower()
+
+    if contact.user is not None:
+        return jsonify(
+                {"errors": {"contact_id": ["This contact already has a user account"]}}
+            ), HTTPStatus.CONFLICT
+
+    if data.get("username") is None:
+        data["username"] = contact.name    
+    # Check for username or email in use
+    if db.session.scalar(db.select(User.id).where(func.lower(User.username) == data["username"].lower()).limit(1)):
+        return jsonify({"errors": {"username": ["Username already in use"]}}), HTTPStatus.CONFLICT
+    if db.session.scalar(db.select(User.id).where(func.lower(User.email) == email).limit(1)):
+        return jsonify(
+                {"errors": {"email": "A user with this email already exists"}}
+            ), HTTPStatus.CONFLICT
+ 
+    user = User(
+        username=data["username"],
+        email=email,
+        password_hash=hash_password(data["password"]),
+        access_level=INVESTOR_LEVEL,
+    )
+    user.contact = contact  # fills users_contact
+ 
+    try:
+        db.session.add(user)
+        db.session.commit()
+    except IntegrityError:
+        # Redundant check for repeated username and email at db level through unique property
+        db.session.rollback()
+        return jsonify(
+            {"errors": {"username": ["Username or email already in use"]}}
+        ), HTTPStatus.CONFLICT
+    except Exception:
+        db.session.rollback()
+        return jsonify(
+            {"errors": {"server": ["Internal server error"]}}
+        ), HTTPStatus.INTERNAL_SERVER_ERROR
+ 
+    return jsonify(user_response_schema.dump(user)), HTTPStatus.CREATED
+ 

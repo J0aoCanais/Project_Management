@@ -47,7 +47,7 @@ class UserCreateSchema(BaseSchema):
     # Must be an active investor contact with an email and no account yet
     # (checked in the route).
     contact_id = fields.Integer(required=True, strict=True, validate=ID)
-    username = fields.String(required=True, validate=USERNAME)
+    username = fields.String(required=False, validate=USERNAME, load_default=None)
     password = fields.String(required=True, load_only=True, validate=PASSWORD)
 
     @validates_schema
