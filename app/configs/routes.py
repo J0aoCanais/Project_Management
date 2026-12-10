@@ -301,3 +301,106 @@ def create_user():
  
     return jsonify(user_response_schema.dump(user)), HTTPStatus.CREATED
  
+ 
+@configs_bp.patch("/users/<int:user_id>")
+@configs_bp.route("/users/<int:user_id>/", methods=["PATCH"])
+@limiter.limit("10 per hour")  # also limits guessing of current_password
+def update_user(user_id: int):
+    """Change a username and/or password.
+ 
+    The owner can change anyone's; everyone else only their own. Changing your OWN
+    password requires `current_password`; the owner resetting someone else's does not.
+    """
+    user = _get_active_user(user_id)
+    if user is None or not _can_see(user):
+        return jsonify({"errors": {"id": ["User not found"]}}), HTTPStatus.NOT_FOUND
+ 
+    payload, error = _json_object_or_error()
+    if error:
+        return error
+ 
+    try:
+        data = user_update_schema.load(payload)
+    except ValidationError as err:
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+ 
+    is_self = user.id == current_user.id
+    changed = []
+ 
+    if "username" in data and data["username"] != user.username:
+        taken = db.session.scalar(
+            db.select(User.id)
+            .where(func.lower(User.username) == data["username"].lower(), User.id != user.id)
+            .limit(1)
+        )
+        if taken:
+            return jsonify({"errors": {"username": ["Username already in use"]}}), HTTPStatus.CONFLICT
+        user.username = data["username"]
+        changed.append("username")
+ 
+    if "password" in data:
+        if is_self:
+            current = data.get("current_password")
+            if not current:
+                db.session.rollback()
+                return jsonify(
+                    {"errors": {"current_password": ["Required to change your own password"]}}
+                ), HTTPStatus.BAD_REQUEST
+            if not verify_password(user.password_hash, current):
+                db.session.rollback()
+                return jsonify(
+                    {"errors": {"current_password": ["Incorrect password"]}}
+                ), HTTPStatus.BAD_REQUEST
+        if data["password"].lower() == user.username.lower():  # uses the NEW username if it changed
+            db.session.rollback()
+            return jsonify(
+                {"errors": {"password": ["Password cannot be the same as the username."]}}
+            ), HTTPStatus.BAD_REQUEST
+        user.password_hash = hash_password(data["password"])
+        changed.append("password")
+ 
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"errors": {"username": ["Username already in use"]}}), HTTPStatus.CONFLICT
+    except Exception:
+        db.session.rollback()
+        return jsonify(
+            {"errors": {"server": ["Internal server error"]}}
+        ), HTTPStatus.INTERNAL_SERVER_ERROR
+ 
+    # Never log the values, only what changed.
+    return jsonify({
+        "changed": changed,
+        "user": user_response_schema.dump(user)
+        }), HTTPStatus.OK
+ 
+ 
+# --------------------------------------------------------------------------- #
+# Delete (soft)
+# --------------------------------------------------------------------------- #
+@configs_bp.delete("/users/<int:user_id>")
+@configs_bp.route("/users/<int:user_id>/", methods=["DELETE"])
+@owner_required
+def delete_user(user_id: int):
+    """Deactivate a user account (soft delete: sets deleted_at, keeps the audit trail)."""
+    user = _get_active_user(user_id)
+    if user is None:
+        return jsonify({"errors": {"id": ["User not found"]}}), HTTPStatus.NOT_FOUND
+ 
+    if user.id == current_user.id:
+        return jsonify(
+            {"errors": {"id": ["You cannot delete your own account"]}}
+        ), HTTPStatus.CONFLICT
+ 
+    try:
+        db.session.delete(user)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify(
+            {"errors": {"server": ["Internal server error"]}}
+        ), HTTPStatus.INTERNAL_SERVER_ERROR
+ 
+    return "", HTTPStatus.NO_CONTENT
