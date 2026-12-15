@@ -230,7 +230,7 @@ class Contact(Base):
 
     # relationships
     opportunities: Mapped[List["Opportunity"]] = relationship(back_populates="contact")
-    operations: Mapped[List["Operation"]] = relationship(back_populates="contact")
+    operations: Mapped[List["Operation"]] = relationship(back_populates="buyer_contact")
     investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
         back_populates="contact", uselist=False
     )
@@ -644,7 +644,7 @@ class Operation(Base):
     phase_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("phase.id"), nullable=False
     )
-    contact_id: Mapped[int] = mapped_column(
+    buyer_contact_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("contact.id"), nullable=False
     )
     opportunity_id: Mapped[int] = mapped_column(
@@ -655,7 +655,7 @@ class Operation(Base):
     )
 
     phase: Mapped["Phase"] = relationship(back_populates="operations")
-    contact: Mapped["Contact"] = relationship(back_populates="operations")
+    buyer_contact: Mapped["Contact"] = relationship(back_populates="operations")
     opportunity: Mapped["Opportunity"] = relationship(back_populates="operation")
     property: Mapped["Property"] = relationship(back_populates="operation")
     construction_works: Mapped[List["ConstructionWork"]] = relationship(
