@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import {
   createInvestment,
   createInvestor,
+  deleteInvestor,
   getInvestor,
   listInvestors,
   updateInvestorProfile,
@@ -15,6 +16,12 @@ import {
 
 const listKey = ["investors"] as const;
 const detailKey = (id: number) => ["investor", id] as const;
+
+/** Um contacto que passa a investidor, ou que é eliminado com ele, sai da lista de contactos. */
+function refreshContacts(client: QueryClient, contactId: number) {
+  void client.invalidateQueries({ queryKey: ["contacts"] });
+  void client.invalidateQueries({ queryKey: ["contact", contactId] });
+}
 
 /** Guarda o detalhe devolvido pelo servidor e atualiza a lista. */
 function storeDetail(client: QueryClient, detail: InvestorDetail) {
@@ -39,7 +46,10 @@ export function useCreateInvestor() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: NewInvestorInput) => createInvestor(input),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (detail) => {
+      refreshContacts(client, detail.contactId);
+      return storeDetail(client, detail);
+    },
   });
 }
 
@@ -48,6 +58,19 @@ export function useUpdateInvestor(id: number) {
   return useMutation({
     mutationFn: (profile: InvestorProfile) => updateInvestorProfile(id, profile),
     onSuccess: (detail) => storeDetail(client, detail),
+  });
+}
+
+/** Elimina o investidor e o contacto dele (o backend apaga os dois). */
+export function useDeleteInvestor(id: number, contactId: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteInvestor(id),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: detailKey(id) });
+      void client.invalidateQueries({ queryKey: listKey });
+      refreshContacts(client, contactId);
+    },
   });
 }
 

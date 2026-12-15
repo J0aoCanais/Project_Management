@@ -20,7 +20,6 @@ export function notifyNotConnected(feature: string, blocked = false, page = fals
 const SIMULATED_ROUTES: [RegExp, string][] = [
   [/^\/operacoes/, "Operações"],
   [/^\/obras/, "Obras"],
-  [/^\/investidores/, "Investidores"],
   [/^\/financas/, "Finanças"],
   [/^\/documentos/, "Documentos"],
   [/^\/definicoes/, "Definições"],
