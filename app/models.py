@@ -663,7 +663,7 @@ class Operation(Base):
     phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at : Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
-    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="opportunity")
+    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="operation")
     phase: Mapped["Phase"] = relationship(back_populates="operations")
     buyer_contact: Mapped["Contact"] = relationship(back_populates="operations")
     opportunity: Mapped["Opportunity"] = relationship(back_populates="operation")
