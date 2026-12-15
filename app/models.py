@@ -621,13 +621,18 @@ class ActivityLog(Base):
     )
 
     opportunity_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("opportunity.id"), nullable=False
+        BigInteger, ForeignKey("opportunity.id"), nullable=True
+    )
+    operation_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("operation.id"), nullable=True
     )
 
-    opportunity: Mapped["Opportunity"] = relationship(back_populates="activity_log")
+    opportunity: Mapped[Optional["Opportunity"]] = relationship(back_populates="activity_log")
+    operation: Mapped[Optional["Operation"]] = relationship(back_populates="activity_log")
     
     __table_args__ = (
         Index("ix_opportunity_activity_opp_created", "opportunity_id", "created_at"),
+        Index("ix_activity_log_operation_created", "operation_id", "created_at")
     )
 
 
@@ -654,6 +659,11 @@ class Operation(Base):
         BigInteger, ForeignKey("property.id"), nullable=False
     )
 
+    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    deleted_at : Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="opportunity")
     phase: Mapped["Phase"] = relationship(back_populates="operations")
     buyer_contact: Mapped["Contact"] = relationship(back_populates="operations")
     opportunity: Mapped["Opportunity"] = relationship(back_populates="operation")
