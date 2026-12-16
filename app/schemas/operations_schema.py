@@ -99,8 +99,6 @@ class OpertionListItemSchema(Schema):
     real_purchase_price = _money()
     total_investment = _money()
     advertised_price = _money(allow_none=True)
-    final_sale_price = _money(allow_none=True)
-    sale_deed_date = fields.Date(allow_none=True)
 
     #return days at phase
     days_in_phase = fields.Method("get_days_since_last_activity")
@@ -112,6 +110,19 @@ class OpertionListItemSchema(Schema):
         return (datetime.now(timezone.utc) - obj.phase_entered_at).days
     
 
+class OperationSummarySchema(Schema):
+    """
+        Schema representing the details for an operation.
+    """
+    id = fields.Integer()
+    code = fields.String()
+    last_activity_at = fields.DateTime(allow_none=True)
+    phase = fields.Nested(PhaseResponseSchema)
+    property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
+
+    final_sale_price = _money(allow_none=True)
+    sale_deed_date = fields.Date(allow_none=True)
+    buyer_contact = fields.Nested(ContactResponseSchema(only=("id", "name")))
 
 
 class ShortOperationResponse(Schema):

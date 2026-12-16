@@ -14,9 +14,12 @@ from ..extensions import db
 from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment
 from ..security import owner_required
 from ..configs.routes import _is_owner
+from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
+from ..schemas.works_schema import ConstructionWorkResponseSchema
 from ..schemas.operations_schema import (
     OperationListQuerySchema,
-    OpertionListItemSchema
+    OpertionListItemSchema,
+    OperationSummarySchema
 )
 
 logger = logging.getLogger(__name__)
@@ -25,10 +28,23 @@ operations_bp = Blueprint("operations", __name__)
 
 operation_list_schema = OperationListQuerySchema()
 operation_list_item_schema = OpertionListItemSchema()
+operation_summary_schema = OperationSummarySchema()
+operation_activity_schema = ActivitySchema()
+phase_history_item_schema = PhaseHistoryItemSchema()
+operation_work_response_schema = ConstructionWorkResponseSchema()
 
 #Activity names for logs
 ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
 
+# Every operation starts here. Phases are lookup data: seed this row in a
+# migration so the id is guaranteed in every environment (dev, test, prod).
+INITIAL_PHASE_ID = 9
+
+# Phases 9 to 15
+PIPELINE_LAST_POSITION = 15
+
+# Recent activity number
+RECENT_ACTIVITY_LIMIT = 5
 
 #----------------------------
 # Auth helper
@@ -175,7 +191,7 @@ def get_operations():
         }), HTTPStatus.OK
 
     except Exception:
-        logger.exception("Failed to load opportunities")
+        logger.exception("Failed to load operations")
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
@@ -199,25 +215,102 @@ def get_operation_summary(operation_id):
                 its current phase, associated property, contact information
                 and last activity timestamp.
     """
-    return
+    try:
+        stmt = (
+            db.select(Operation)
+            .join(Operation.property)
+            .join(Property.zone)
+            .options(
+                contains_eager(Operation.property).contains_eager(Property.zone),
+                joinedload(Operation.phase)
+            )
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        )
+
+        stmt = get_accessible_operations(stmt)
+
+        operation = db.session.execute(stmt).scalars().unique().one_or_none()
+        if operation is None:
+            return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+
+        # recent activity: limited in the query, newest first
+        activity_stmt = (
+            db.select(ActivityLog)
+            .where(ActivityLog.operation_id == operation_id)
+            .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+            .limit(RECENT_ACTIVITY_LIMIT)
+        )
+        activities = db.session.execute(activity_stmt).scalars().all()
+
+        data = operation_summary_schema.dump(operation)
+        data["recent_activity"] = operation_activity_schema.dump(activities, many=True)
+
+        return jsonify({"success": True, "data": data}), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.get("/<int:operation_id>/works")
 def get_operation_works(operation_id):
     #TODO: show operation works. Onnly allowed if user participates in it or owner
-    return
+    try:
+        stmt = (
+            db.select(Operation)
+            .options(
+                selectinload(Operation.construction_works)
+            )
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        )
+
+        stmt = get_accessible_operations(stmt)
+
+        operation = db.session.execute(stmt).scalars().unique().one_or_none()
+        if operation is None:
+            return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+
+        return jsonify({
+            "success": True, 
+            "data": [operation_work_response_schema.dump(w) for w in operation.construction_works]
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.get("/<int:operation_id>/investments")
 @owner_required
 def get_operation_investments(operation_id):
-    #TODO: show operation investors and theirs investments. Onnly allowed if user participates in it or owner
-    return
+    try:
+        stmt = (
+            db.select(Operation)
+            .options(
+                selectinload(Operation.investments)
+            )
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        )
+
+        stmt = get_accessible_operations(stmt)
+
+        operation = db.session.execute(stmt).scalars().unique().one_or_none()
+        if operation is None:
+            return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+
+        return jsonify({
+            "success": True, 
+            "data": [operation_investment_response_schema.dump(i) for i in operation.investments]
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.get("/<int:operation_id>/phase-history")
 @owner_required
-def get_operation_phase_history(operatino_id):
+def get_operation_phase_history(operation_id):
     """
     Retrieves the phase change history of a specific operation.
 
@@ -234,7 +327,38 @@ def get_operation_phase_history(operatino_id):
     Returns:
         list[PhaseHistoryItemSchema]: List of phase history entries.
     """
-    return
+    try:
+        stmt = (
+            db.select(Operation)
+            .options(selectinload(Operation.phase_histories).joinedload(PhaseHistory.phase))
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        )
+        stmt = get_accessible_operations(stmt)
+        operation = db.session.execute(stmt).scalars().one_or_none()
+        if operation is None:
+            return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+
+        history = sorted(operation.phase_histories, key=lambda h: (h.changed_at, h.id))
+        rows = [
+            {
+                "previous_phase": before.phase.name,
+                "phase": after.phase.name,
+                "changed_at": after.changed_at,
+                "note": after.note,
+            }
+            for before, after in zip(history, history[1:])
+        ]
+        rows.reverse()  # newest first
+
+        return jsonify({
+            "success": True,
+            "data": [phase_history_item_schema.dump(r) for r in rows],
+            "total": len(rows),
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load phase history of operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.get("/<int:operation_id>/documents")
@@ -245,7 +369,7 @@ def get_operation_documents(operation_id):
 
 
 #===================================================
-#  3.Opportunities Write Endpoints (POST/PATCH/PUT)
+#  3.Operations Write Endpoints (POST/PATCH/PUT)
 #===================================================
 
 @operations_bp.post("/")
