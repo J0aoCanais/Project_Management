@@ -15,7 +15,7 @@ from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHi
 from ..security import owner_required
 from ..configs.routes import _is_owner
 from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
-from ..schemas.works_schema import ConstructionWorkResponseSchema
+from ..schemas.works_schema import ConstructionWorkResponseSchema, _d
 from ..schemas.investors_schema import InvestmentResponseSchema, InvestorResponseSchema
 from ..schemas.operations_schema import (
     OperationListQuerySchema,
@@ -27,13 +27,18 @@ logger = logging.getLogger(__name__)
 
 operations_bp = Blueprint("operations", __name__)
 
+WORK_SUMMARY_FIELDS = (
+    "id", "state", "name", "planned_start_date", "planned_end_date", "real_start_date", "real_end_date","executed_percentage"
+)
+INVESTMENT_SUMMARY_FIELDS = ("id", "committed_value", "profit_division", "return_type", "return_rate")
+
 operation_list_schema = OperationListQuerySchema()
 operation_list_item_schema = OpertionListItemSchema()
 operation_summary_schema = OperationSummarySchema()
 operation_activity_schema = ActivitySchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
-operation_work_response_schema = ConstructionWorkResponseSchema()
-operation_investment_response_schema = InvestmentResponseSchema(only=("id", "committed_value", "profit_division", "return_type", "return_rate"))
+operation_work_response_schema = ConstructionWorkResponseSchema(only=WORK_SUMMARY_FIELDS)
+operation_investment_response_schema = InvestmentResponseSchema(only=INVESTMENT_SUMMARY_FIELDS)
 
 
 #Activity names for logs
@@ -257,7 +262,6 @@ def get_operation_summary(operation_id):
 
 @operations_bp.get("/<int:operation_id>/works")
 def get_operation_works(operation_id):
-    #TODO: show operation works. Onnly allowed if user participates in it or owner
     try:
         stmt = (
             db.select(Operation)
@@ -273,9 +277,20 @@ def get_operation_works(operation_id):
         if operation is None:
             return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
 
+        works = []
+        for w in operation.construction_works:
+            work = operation_work_response_schema.dump(w)
+            sums = {
+                field: sum((_d(getattr(item, field)) for item in w.budget_items), Decimal("0"))
+                for field in ("budgeted_value", "contracted_value", "executed_value")
+            }
+            work["budget_totals"] = sums
+
+            works.append(work)
+
         return jsonify({
             "success": True, 
-            "data": [operation_work_response_schema.dump(w) for w in operation.construction_works]
+            "data": works
         }), HTTPStatus.OK
 
     except Exception:
