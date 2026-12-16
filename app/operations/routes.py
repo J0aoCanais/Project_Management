@@ -11,7 +11,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
-from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment
+from ..models import Contact, ConstructionWork, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment
 from ..security import owner_required
 from ..configs.routes import _is_owner
 from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
@@ -19,7 +19,7 @@ from ..schemas.works_schema import ConstructionWorkResponseSchema, _d
 from ..schemas.investors_schema import InvestmentResponseSchema, InvestorResponseSchema
 from ..schemas.operations_schema import (
     OperationListQuerySchema,
-    OpertionListItemSchema,
+    OperationListItemSchema,
     OperationSummarySchema
 )
 
@@ -33,7 +33,7 @@ WORK_SUMMARY_FIELDS = (
 INVESTMENT_SUMMARY_FIELDS = ("id", "committed_value", "profit_division", "return_type", "return_rate")
 
 operation_list_schema = OperationListQuerySchema()
-operation_list_item_schema = OpertionListItemSchema()
+operation_list_item_schema = OperationListItemSchema()
 operation_summary_schema = OperationSummarySchema()
 operation_activity_schema = ActivitySchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
@@ -228,9 +228,11 @@ def get_operation_summary(operation_id):
             db.select(Operation)
             .join(Operation.property)
             .join(Property.zone)
+            .join(Operation.opportunity)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
-                joinedload(Operation.phase)
+                joinedload(Operation.phase), contains_eager(Operation.opportunity),
+                selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
             .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
         )

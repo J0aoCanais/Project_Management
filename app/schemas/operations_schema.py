@@ -13,7 +13,8 @@ from marshmallow import (
     validate,
     validates_schema,
 )
- 
+
+from ..models import ConstructionWork, Operation
 from .base_schema import (
     BaseSchema,
     POSITIVE_MONEY,
@@ -31,6 +32,54 @@ from .opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
 # address/code/property_type/sale_motive: the board and the detail show the property without a second request.
 PROPERTY_SUMMARY_FIELDS = ("id", "code", "typology", "zone")
 
+#---------------------------------------------
+# Helper methods
+#---------------------------------------------
+def calculate_work_costs(works: ConstructionWork):
+    """
+        Returns the total work cost calculateted from an operation construction works.
+        Uses contracted value, or budgeted value if contracted hasn't been set.
+    """
+    total = 0
+    for work in works:
+        for item in work.budget_items:
+            if item.contracted_value:
+                total += item.contracted_value
+            else:
+                total = total + item.budgeted_value if item.budgeted_value else total
+
+    return total
+
+def calculate_profit(
+    works,
+    irc,
+    commission_percentage,
+    commission_vat_percentage,
+    total_invested,
+    advertised_value,
+    real_purchace_price
+):
+    if real_purchace_price is None or advertised_value is None:
+        return None
+
+    def d(value):
+        return Decimal("0") if value is None else Decimal(str(value))
+
+    def q(value):
+        return str(value.quantize(Decimal("0.01")))
+
+    irc = d(irc)
+    sale = d(advertised_value)
+    commission = sale * d(commission_percentage) / 100 * (1 + d(commission_vat_percentage) / 100)
+    work_costs = d(calculate_work_costs(works))
+    investment = d(total_invested) + work_costs
+    margin = (sale - investment - commission) * (100-irc)/100
+
+    return{
+        "margin": q(margin),
+        "work_costs": q(work_costs),
+        "investment": q(investment)
+    }
 
 # --------------------------------------------------------------------------- #
 # Input
@@ -85,7 +134,7 @@ class OperationListQuerySchema(BaseSchema):
 # Output
 # --------------------------------------------------------------------------- #
 
-class OpertionListItemSchema(Schema):
+class OperationListItemSchema(Schema):
     """
     Schema representing a compact operation item for the operation list.
 
@@ -101,9 +150,9 @@ class OpertionListItemSchema(Schema):
     advertised_price = _money(allow_none=True)
 
     #return days at phase
-    days_in_phase = fields.Method("get_days_since_last_activity")
+    days_in_phase = fields.Method("get_days_since_phase_entered")
 
-    def get_days_since_last_activity(self, obj):
+    def get_days_since_phase_entered(self, obj):
         if obj.phase_entered_at is None:
             return None
 
@@ -120,9 +169,23 @@ class OperationSummarySchema(Schema):
     phase = fields.Nested(PhaseResponseSchema)
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
 
+    real_purchase_price = _money()
+    total_investment = _money()
+    advertised_price = _money(allow_none=True)
     final_sale_price = _money(allow_none=True)
     sale_deed_date = fields.Date(allow_none=True)
     buyer_contact = fields.Nested(ContactResponseSchema(only=("id", "name")))
+
+    financials = fields.Method("get_finacials")
+
+    def get_finacials(self, obj: Operation):
+        return calculate_profit(obj.construction_works, 
+                                obj.opportunity.irc, 
+                                obj.opportunity.commission_percentage,
+                                obj.opportunity.commission_vat_percentage,
+                                obj.total_investment,
+                                obj.advertised_price,
+                                obj.real_purchase_price )
 
 
 class ShortOperationResponse(Schema):
