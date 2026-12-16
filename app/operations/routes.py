@@ -16,6 +16,7 @@ from ..security import owner_required
 from ..configs.routes import _is_owner
 from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
 from ..schemas.works_schema import ConstructionWorkResponseSchema
+from ..schemas.investors_schema import InvestmentResponseSchema, InvestorResponseSchema
 from ..schemas.operations_schema import (
     OperationListQuerySchema,
     OpertionListItemSchema,
@@ -32,6 +33,8 @@ operation_summary_schema = OperationSummarySchema()
 operation_activity_schema = ActivitySchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
 operation_work_response_schema = ConstructionWorkResponseSchema()
+operation_investment_response_schema = InvestmentResponseSchema(only=("id", "committed_value", "profit_division", "return_type", "return_rate"))
+
 
 #Activity names for logs
 ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
@@ -281,7 +284,6 @@ def get_operation_works(operation_id):
 
 
 @operations_bp.get("/<int:operation_id>/investments")
-@owner_required
 def get_operation_investments(operation_id):
     try:
         stmt = (
@@ -298,9 +300,22 @@ def get_operation_investments(operation_id):
         if operation is None:
             return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
 
+        data = {"investments": [], "total_invested": 0}
+        for i in operation.investments:
+            investment = operation_investment_response_schema.dump(i)
+            investment["investor"] = {
+                "id": i.investor_id,
+                "name": i.investor_profile.contact.name
+            }
+
+            data["investments"].append(investment)
+            data["total_invested"] += i.committed_value
+
+        data["number_of_investments"] = len(data["investments"])
+
         return jsonify({
             "success": True, 
-            "data": [operation_investment_response_schema.dump(i) for i in operation.investments]
+            "data": data
         }), HTTPStatus.OK
 
     except Exception:
