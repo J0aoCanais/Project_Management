@@ -295,6 +295,13 @@ class User(UserMixin, Base):
         secondary=users_contact, back_populates="user", uselist=False
     )
 
+    @builtins.property
+    def investor_profile_id(self):
+        if self.contact and self.contact.investor_profile:
+            return self.contact.investor_profile.id
+
+        return None
+
 
 class InvestorProfile(Base):
     __tablename__ = "investor_profile"
@@ -663,7 +670,7 @@ class Operation(Base):
     phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at : Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
-    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="opportunity")
+    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="operation")
     phase: Mapped["Phase"] = relationship(back_populates="operations")
     buyer_contact: Mapped["Contact"] = relationship(back_populates="operations")
     opportunity: Mapped["Opportunity"] = relationship(back_populates="operation")

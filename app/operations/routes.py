@@ -11,15 +11,46 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
-from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation
+from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment
 from ..security import owner_required
+from ..configs.routes import _is_owner
+from ..schemas.operations_schema import (
+    OperationListQuerySchema,
+    OpertionListItemSchema
+)
 
 logger = logging.getLogger(__name__)
 
 operations_bp = Blueprint("operations", __name__)
 
+operation_list_schema = OperationListQuerySchema()
+operation_list_item_schema = OpertionListItemSchema()
+
 #Activity names for logs
 ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
+
+
+#----------------------------
+# Auth helper
+# --------------------------- 
+ 
+def get_accessible_operations(query):
+
+    if current_user.access_level == "investor":
+
+        query = query.where(
+            Operation.investments.any(
+                Investment.investor_id
+                == current_user.investor_profile_id
+            )
+        )
+
+    return query
+
+
+#-------------------------------
+# Helpers
+#-------------------------------
 
 def _to_money(value):
     """Normalise to a 2-decimal Decimal (works whether the Property price
@@ -79,8 +110,73 @@ def get_operations():
             the specified filters, serialized using OperationSummarySchema.
 
     """
+    try:
+        params = operation_list_schema.load(request.args)
+    except ValidationError as error:
+        return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
+    
+    try:
+        # base query: operation 
+        stmt = (
+            db.select(Operation)
+            .join(Operation.property)
+            .join(Property.zone)
+            .options(
+                contains_eager(Operation.property).contains_eager(Property.zone),
+                joinedload(Operation.phase), selectinload(Operation.investments)
+            )
+            .where(Property.deleted_at.is_(None), Operation.deleted_at.is_(None))
+        )
 
-    return
+        stmt = get_accessible_operations(stmt)
+        
+        search_term = params["q"]
+        if search_term:
+            search_term = (
+                search_term.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{search_term}%"
+            
+            stmt = stmt.where(
+                or_(
+                    Property.address.ilike(pattern, escape="\\"),
+                    Zone.name.ilike(pattern, escape="\\"),
+                    Operation.code.ilike(pattern, escape="\\"),
+                )
+            )
+        
+        if params["zone_id"] is not None:
+            stmt = stmt.where(Property.zone_id == params["zone_id"])
+
+        page = params["page"]
+        per_page = params["per_page"]    
+
+        pagination = db.paginate(
+            stmt,
+            page=page,
+            per_page=per_page,
+            error_out=False
+        ) 
+
+        return jsonify({
+            "success": True,
+            "data": [operation_list_item_schema.dump(o) for o in pagination.items],
+            "pagination": {
+                "page": pagination.page,
+                "per_page": pagination.per_page,
+                "total": pagination.total,
+                "pages": pagination.pages,
+                "has_next": pagination.has_next,
+                "has_prev": pagination.has_prev
+            },
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load opportunities")
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.get("/<int:operation_id>")

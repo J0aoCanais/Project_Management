@@ -18,7 +18,7 @@ from ..schemas.opportunity_schema import (
     OpportunityListQuerySchema,
     OpportunityListItemSchema,
     OpportunityPhaseChangeSchema,
-    OpportunityActivitySchema,
+    ActivitySchema,
     OpportunitySummarySchema,
     OpportunityFinanceSchema,
     OpportunityFinanceUpdateSchema,
@@ -28,14 +28,14 @@ from ..security import owner_required
 
 logger = logging.getLogger(__name__)
 
-opportunities_bp = Blueprint("opportunities", __name__)
+opportunities_bp = Blueprint("opportunities", __name__) 
 
 opportunity_create_schema = OpportunityCreateSchema()
 opportunity_list_schema = OpportunityListQuerySchema()
 opportunity_list_item_schema = OpportunityListItemSchema()
 opportunity_phase_change_schema = OpportunityPhaseChangeSchema()
 opportunity_summary_schema = OpportunitySummarySchema()
-opportunity_activity_schema = OpportunityActivitySchema()
+opportunity_activity_schema = ActivitySchema()
 opportunity_finance_schema = OpportunityFinanceSchema()
 opportunity_finance_update_schema = OpportunityFinanceUpdateSchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
