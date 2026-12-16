@@ -152,11 +152,22 @@ class OperationListItemSchema(Schema):
     #return days at phase
     days_in_phase = fields.Method("get_days_since_phase_entered")
 
+    financials = fields.Method("get_finacials")
+
     def get_days_since_phase_entered(self, obj):
         if obj.phase_entered_at is None:
             return None
 
         return (datetime.now(timezone.utc) - obj.phase_entered_at).days
+
+    def get_finacials(self, obj: Operation):
+        return calculate_profit(obj.construction_works, 
+                                obj.opportunity.irc, 
+                                obj.opportunity.commission_percentage,
+                                obj.opportunity.commission_vat_percentage,
+                                obj.total_investment,
+                                obj.advertised_price,
+                                obj.real_purchase_price )
     
 
 class OperationSummarySchema(Schema):

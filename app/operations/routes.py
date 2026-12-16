@@ -145,9 +145,11 @@ def get_operations():
             db.select(Operation)
             .join(Operation.property)
             .join(Property.zone)
+            .join(Operation.opportunity)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
-                joinedload(Operation.phase), selectinload(Operation.investments)
+                joinedload(Operation.phase), selectinload(Operation.investments), contains_eager(Operation.opportunity),
+                selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
             .where(Property.deleted_at.is_(None), Operation.deleted_at.is_(None))
         )
@@ -231,7 +233,7 @@ def get_operation_summary(operation_id):
             .join(Operation.opportunity)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
-                joinedload(Operation.phase), contains_eager(Operation.opportunity),
+                joinedload(Operation.phase), selectinload(Operation.investments), contains_eager(Operation.opportunity),
                 selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
             .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
