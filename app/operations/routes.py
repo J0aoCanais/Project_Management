@@ -1,0 +1,306 @@
+import logging
+from datetime import datetime, timezone
+from decimal import Decimal
+from http import HTTPStatus
+
+from flask import Blueprint, jsonify, request
+from flask_login import current_user
+from marshmallow import ValidationError
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy import or_, func
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
+
+from ..extensions import db
+from ..models import Contact, Opportunity, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation
+from ..security import owner_required
+
+logger = logging.getLogger(__name__)
+
+operations_bp = Blueprint("operations", __name__)
+
+#Activity names for logs
+ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
+
+def _to_money(value):
+    """Normalise to a 2-decimal Decimal (works whether the Property price
+    columns are Numeric or still Float). A property created with its lead may
+    not have prices yet: None stays None instead of failing."""
+    if value is None:
+        return None
+    return Decimal(str(value)).quantize(Decimal("0.01"))
+
+
+def _fail(errors: dict, status: HTTPStatus):
+    """Return an error and release the property row lock taken below."""
+    db.session.rollback()
+    return jsonify({"errors": errors}), status
+
+
+def enter_phase(operation: Operation, phase: Phase, note: str=None):
+    now = datetime.now(timezone.utc)
+
+    operation.phase_id = phase.id
+    log_activity(operation, 0, phase.name, now)
+    operation.phase_entered_at = now
+    operation.phase_histories.append(
+        PhaseHistory(phase_id=phase.id, changed_at=now, note=note)
+    )
+
+def log_activity(operation: Operation, type_: int, phase_name: str=None, time: datetime =None):
+
+    # Use given time else get current time
+    now = time if time else datetime.now(timezone.utc)
+    operation.last_activity_at = now
+    if type_ == 0 and phase_name: #Store phase name if thats the activity
+        description = ACTIVITY_NAME[type_] % phase_name
+    else:
+        description = ACTIVITY_NAME[type_]
+    operation.activity_log.append(ActivityLog(type=description, created_at=now))
+
+
+#========================================
+#  2.Operations Read Endpoints (GET)
+#========================================
+
+@operations_bp.get("/")
+def get_operations():
+    """
+    Lists operations (board and list views) with search. When current user
+    is not owner, display only operations the user participates in.
+
+    Authentication:
+        Requires login.
+
+    Query Parameters:
+        OpearationListQuerySchema: Search and pagination filters.
+
+    Returns:
+        list[OpeartionSummarySchema]: List of operation matching
+            the specified filters, serialized using OperationSummarySchema.
+
+    """
+
+    return
+
+
+@operations_bp.get("/<int:operation_id>")
+def get_operation_summary(operation_id):
+    """
+        Retrieves the summary information for a specific operation.
+
+        Returns the operation's property and contact details, current phase,
+        and recent activity.When current user is not owner, display only 
+        operations the user participates in.
+
+        Authentication:
+            Requires login.
+
+        Path Parameters:
+            operation_id (int): Unique identifier of the operation.
+
+        Returns:
+            OperationSummarySchema: Summary of the operation, including
+                its current phase, associated property, contact information
+                and last activity timestamp.
+    """
+    return
+
+
+@operations_bp.get("/<int:operation_id>/works")
+def get_operation_works(operation_id):
+    #TODO: show operation works. Onnly allowed if user participates in it or owner
+    return
+
+
+@operations_bp.get("/<int:operation_id>/investments")
+@owner_required
+def get_operation_investments(operation_id):
+    #TODO: show operation investors and theirs investments. Onnly allowed if user participates in it or owner
+    return
+
+
+@operations_bp.get("/<int:operation_id>/phase-history")
+@owner_required
+def get_operation_phase_history(operatino_id):
+    """
+    Retrieves the phase change history of a specific operation.
+
+    Returns the chronological history of phase transitions, including
+    the previous phase, new phase, change timestamp and associated note.
+    Only allowed if user participates in it or is the owner.
+
+    Authentication:
+        Requires login.
+
+    Path Parameters:
+        operation_id (int): Unique identifier of the operation.
+
+    Returns:
+        list[PhaseHistoryItemSchema]: List of phase history entries.
+    """
+    return
+
+
+@operations_bp.get("/<int:operation_id>/documents")
+@owner_required
+def get_operation_documents(operation_id):
+    #TODO: show operation documents. Onnly allowed if user participates in it or owner
+    return
+
+
+#===================================================
+#  3.Opportunities Write Endpoints (POST/PATCH/PUT)
+#===================================================
+
+@operations_bp.post("/")
+@owner_required
+def create_operation():
+    """
+    Creates a new operation associated with an opportunity and its property.
+
+    The operation is created in the initial phase.
+
+    Authentication:
+        Requires owner privileges.
+
+    Request Body:
+        OperationCreateSchema: Operation creation data.
+
+        Required fields:
+            opportunity_id (int): ID of the opportunity associated with the operation.
+
+        Optional fields:
+            Financial and business fields inherited from _OperationFields,
+            including costs, percentages and investor information.
+
+    Server-Controlled Values:
+        phase: Set to the initial phase.
+        property_id: Taken from the opportunity's associated property.
+        last_activity_at: Updated through the initial phase entry.
+
+    Returns:
+        OperationSummarySchema: Summary of the newly created operation.
+    
+    Raises:
+        400 Bad Request: Invalid request body, validation errors, missing
+            opportunity.
+        409 Conflict: Opportunity already has an operation or creation conflicts
+            with existing data.
+        500 Internal Server Error: Initial phase is missing or an unexpected
+            server error occurs.
+
+    HTTP Status:
+        201 Created: Operation successfully created.
+    """
+    return
+
+
+@operations_bp.patch("/<int:operation_id>/phase")
+@owner_required
+def change_operation_phase(operation_id: int):
+    """
+    Moves an operation to a different phase in the pipeline.
+
+    The phase transition is recorded in the operation's phase history,
+    along with an optional note.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        operation_id (int): ID of the operation to update.
+
+    Request Body:
+        OperationPhaseChangeSchema: Phase transition data.
+            phase_id (int): ID of the destination phase. Required.
+            note (str | None): Optional note describing the transition.
+                If provided, must contain between 1 and 2000 characters.
+
+    Returns:
+        OperationSummarySchema: Summary of the updated operation.
+
+    Raises:
+        400 Bad Request: Invalid request body or destination phase.
+        404 Not Found: Operation does not exist.
+        409 Conflict: Operation is already in the requested phase.
+        500 Internal Server Error: Failed to save the phase transition.
+
+    HTTP Status:
+        200 OK: Phase successfully changed.
+    """
+    return
+
+
+@operations_bp.patch("/<int:operation_id>")
+@owner_required
+def update_operation_details(operation_id):
+    """
+    Updates an operation's details, such as finacial values and 
+    final buyer information
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        operation_id (int): ID of the operation to update.
+
+    Request Body:
+        OperationUpdateSchema: Partial financial update data.
+            At least one field must be provided.
+            Supports the fields defined in _OperationFields.
+
+    Returns:
+        dict: A success indicator and the updated financial data,
+            serialized using OperationDetailSchema.
+
+    Raises:
+        400 Bad Request: Invalid request body or validation errors.
+        404 Not Found: Operation does not exist.
+        500 Internal Server Error: Failed to save the financial update.
+
+    HTTP Status:
+        200 OK: Financial details successfully updated.
+    """
+    return
+
+
+########################
+# Operation delete
+#######################
+
+@operations_bp.delete("/<int:operation_id>")
+@owner_required
+def delete_operation(operation_id):
+    """
+    Soft-deletes an operation by setting its deletion timestamp.
+
+    The operation is retained in the database but marked as deleted.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        operation_id (int): ID of the operation to delete.
+
+    Returns:
+        None: Empty response body.
+
+    Raises:
+        404 Not Found: Operation does not exist.
+        500 Internal Server Error: Failed to delete the operation.
+
+    HTTP Status:
+        204 No Content: Operation successfully soft-deleted.
+    """
+    try:
+        operation = db.session.get(Operation, operation_id)
+        if operation is None:
+            return _fail({"id": ["Operation not found"]}, HTTPStatus.NOT_FOUND)
+        operation.deleted_at = datetime.now(timezone.utc)
+        db.session.commit()
+        return "", HTTPStatus.NO_CONTENT
+    except Exception:
+        db.session.rollback()
+        return jsonify(
+                    {"errors": {"server": ["Internal server error"]}}
+                ), HTTPStatus.INTERNAL_SERVER_ERROR
