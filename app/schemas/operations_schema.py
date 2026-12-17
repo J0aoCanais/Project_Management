@@ -27,7 +27,7 @@ from .zones_schema import ZoneResponseSchema
 from .properties_schema import PropertyResponseSchema
 from .contacts_schema import  ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
-from .opportunity_schema import AcquisitionCostSchema
+from .opportunity_schema import AcquisitionCostSchema, AcquisitionCostInputSchema
 
 # address/code/property_type/sale_motive: the board and the detail show the property without a second request.
 PROPERTY_SUMMARY_FIELDS = ("id", "code", "typology", "zone")
@@ -106,7 +106,7 @@ def calculate_profit(
 class _OperationFields:
 
     real_purchase_price = _money(allow_none=False, validate=POSITIVE_MONEY)
-    total_investment = _money(allow_none=False, validate=POSITIVE_MONEY)
+    #total_investment = _money(allow_none=False, validate=POSITIVE_MONEY)
     advertised_price = _money(allow_none=True, validate=POSITIVE_MONEY)
     final_sale_price = _money(allow_none=True, validate=POSITIVE_MONEY)
 
@@ -186,7 +186,7 @@ class OperationPrefillSchema(Schema):
     code = fields.String()
     real_purchase_price = _money(allow_none=True)
     advertised_price = _money(allow_none=True)
-    total_investment = _money(allow_none=True)
+    #total_investment = _money(allow_none=True)
 
 
 class OperationPhaseChangeSchema(BaseSchema):
@@ -211,6 +211,16 @@ class OperationUpdateSchema(_OperationFields, BaseSchema):
         Accepts the fields defined in _OperationFields. At least one
         field must be provided.
         """
+    imt = _money(allow_none=True)
+    stamp_tax = _money(allow_none=True)
+    registry_costs = _money(allow_none=True)
+    irc = fields.Integer(allow_none=True, validate=validate.Range(min=0, max=100))
+    commission_percentage = _percentage(allow_none=True)
+    commission_vat_percentage = _percentage(allow_none=True)
+    other_costs = fields.List(
+        fields.Nested(AcquisitionCostInputSchema), validate=validate.Length(max=50)
+    )
+    
     @validates_schema
     def validate_not_empty(self, data, **kwargs):
         if not data:
@@ -315,7 +325,7 @@ class OperationFinanceSchema(BaseSchema):
     commission_vat_percentage = _percentage(allow_none=True, load_default=0)
     other_costs = fields.Nested(AcquisitionCostSchema, many=True)
 
-    finacials = fields.Method("get_financials")
+    financials = fields.Method("get_financials")
 
     def get_financials(self, obj: Operation):
         return calculate_profit(

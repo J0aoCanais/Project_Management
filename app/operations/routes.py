@@ -11,7 +11,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
-from ..models import Contact, ConstructionWork, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment, Opportunity
+from ..models import Contact, ConstructionWork, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment, Opportunity, AcquisitionCost
 from ..security import owner_required
 from ..configs.routes import _is_owner
 from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
@@ -64,6 +64,9 @@ PIPELINE_LAST_POSITION = 15
 
 # Recent activity number
 RECENT_ACTIVITY_LIMIT = 5
+
+# Financial Fields
+FINANCE_FIELDS = ("imt", "stamp_tax", "registry_costs", "irc", "commission_percentage", "commission_vat_percentage")
 
 #----------------------------
 # Auth helper
@@ -127,13 +130,6 @@ def log_activity(operation: Operation, type_: int, phase_name: str=None, time: d
 def _contact_exists(contact_id: int) -> bool:
     contact = db.session.get(Contact, contact_id)
     return contact is not None and contact.deleted_at is None
-
-
-def _default_total_investment(purchase_price, opportunity: Opportunity):
-    """Purchase price plus acquisition costs. Works are added in calculate_profit."""
-    costs = [opportunity.imt, opportunity.stamp_tax, opportunity.registry_costs]
-    costs += [c.cost for c in opportunity.other_costs]
-    return sum((_to_money(c) for c in costs if c is not None), _to_money(purchase_price))
 
 
 def _next_operation_code():
@@ -562,10 +558,13 @@ def create_operation():
         if db.session.execute(db.select(Operation.id).where(Operation.code == code)).first():
             return _fail({"code": ["Code already in use"]}, HTTPStatus.CONFLICT)
 
-        if data.get("total_investment") is None:
-            data["total_investment"] = _default_total_investment(data["real_purchase_price"], opportunity)
-
-        operation = Operation(**data, code=code, property_id=prop.id)
+        operation = Operation(
+            **data, code=code, property_id=prop.id,
+            **{f: getattr(opportunity, f) for f in FINANCE_FIELDS},
+        )
+        operation.other_costs = [
+            AcquisitionCost(name=c.name, cost=c.cost) for c in opportunity.other_costs
+        ]
         db.session.add(operation)
         enter_phase(operation, phase)
         db.session.commit()
@@ -618,7 +617,6 @@ def get_operation_prefill(opportunity_id):
             "code": _next_operation_code(),
             "real_purchase_price": price,
             "advertised_price": opportunity.expected_sale_price,
-            "total_investment": None if price is None else _default_total_investment(price, opportunity),
         }
 
         return jsonify(operation_prefill_schema.dump(data)), HTTPStatus.OK
@@ -734,31 +732,61 @@ def update_operation_details(operation_id):
     HTTP Status:
         200 OK: Financial details successfully updated.
     """
-    try:
-        data = operation_update_schema.load(request.get_json(silent=True) or {})
-    except ValidationError as error:
-        return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
+    operation = db.session.scalars(
+        db.select(Operation)
+        .options(
+            selectinload(Operation.other_costs),
+            selectinload(Operation.investments),
+            selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items),
+        )
+        .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        .with_for_update(of=Operation)
+    ).one_or_none()
+    if operation is None:
+        return _fail({"id": ["Operation not found"]}, HTTPStatus.NOT_FOUND)
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _fail({"body": ["Request body must be a JSON object"]}, HTTPStatus.BAD_REQUEST)
 
     try:
-        operation = db.session.execute(
-            db.select(Operation)
-            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
-            .with_for_update()
-        ).scalar_one_or_none()
-        if operation is None:
-            return _fail({"id": ["Operation not found"]}, HTTPStatus.NOT_FOUND)
+        data = operation_update_schema.load(payload)
+    except ValidationError as err:
+        return _fail(err.messages, HTTPStatus.BAD_REQUEST)
 
+    try:
         if "buyer_contact_id" in data and not _contact_exists(data["buyer_contact_id"]):
             return _fail({"buyer_contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
 
+        other_costs = data.pop("other_costs", None)
         for field, value in data.items():
             setattr(operation, field, value)
 
+        if other_costs is not None:
+            existing_by_id = {c.id: c for c in operation.other_costs}
+            payload_ids = {i["id"] for i in other_costs if i.get("id") is not None}
+            unknown = payload_ids - existing_by_id.keys()
+            if unknown:
+                return _fail(
+                    {"other_costs": [f"Cost IDs do not belong to this operation: {sorted(unknown)}"]},
+                    HTTPStatus.BAD_REQUEST,
+                )
+            for cid, cost in existing_by_id.items():
+                if cid not in payload_ids:
+                    operation.other_costs.remove(cost)
+                    db.session.delete(cost)
+            for item in other_costs:
+                cost_fields = dict(item)
+                existing = existing_by_id.get(cost_fields.pop("id", None))
+                if existing is not None:
+                    for k, v in cost_fields.items():
+                        setattr(existing, k, v)
+                else:
+                    operation.other_costs.append(AcquisitionCost(**cost_fields))
+
         log_activity(operation, 1)
         db.session.commit()
-
-        return jsonify({"success": True, "data": operation_summary_schema.dump(operation)}), HTTPStatus.OK
-
+        return jsonify({"success": True, "data": operation_finance_schema.dump(operation)}), HTTPStatus.OK
     except Exception:
         db.session.rollback()
         logger.exception("Failed to update operation %s", operation_id)
