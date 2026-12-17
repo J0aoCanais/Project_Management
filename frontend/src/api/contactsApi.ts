@@ -11,6 +11,13 @@ export const INVESTOR_ROLE = "Investidor";
  * Aparece sempre na lista de tipos; se ainda não existir no backend, é criado ao gravar o primeiro consultor.
  */
 export const CONSULTANT_ROLE = "Consultor";
+/**
+ * Papel dos empreiteiros: o empreiteiro de cada item do orçamento de uma obra é um contacto com este tipo.
+ * Tal como o Consultor, aparece sempre na lista de tipos e é criado no backend ao gravar o primeiro.
+ */
+export const CONTRACTOR_ROLE = "Empreiteiro";
+/** Tipos que a aplicação precisa e que aparecem mesmo que ainda não existam no backend. */
+const DEFAULT_ROLES = [CONSULTANT_ROLE, CONTRACTOR_ROLE];
 /** Tipo mostrado de um contacto sem papel (contactos antigos). Não se pode escolher: o tipo é obrigatório. */
 export const OTHER_TYPE = "Outro";
 
@@ -156,16 +163,16 @@ async function listFromApi(): Promise<Contact[]> {
 
 // ---- Pedidos ----
 
-/** Junta o tipo Consultor aos nomes dos papéis, se o backend ainda não o tiver. */
-export function withConsultantRole(names: string[]): string[] {
-  const has = names.some((name) => name.toLowerCase() === CONSULTANT_ROLE.toLowerCase());
-  return has ? names : [...names, CONSULTANT_ROLE].sort((a, b) => a.localeCompare(b, "pt"));
+/** Junta os tipos Consultor e Empreiteiro aos nomes dos papéis, se o backend ainda não os tiver. */
+export function withDefaultRoles(names: string[]): string[] {
+  const missing = DEFAULT_ROLES.filter((role) => !names.some((name) => name.toLowerCase() === role.toLowerCase()));
+  return missing.length ? [...names, ...missing].sort((a, b) => a.localeCompare(b, "pt")) : names;
 }
 
-/** Tipos que se podem escolher: os papéis do backend, sem Investidor, e sempre com Consultor. */
+/** Tipos que se podem escolher: os papéis do backend, sem Investidor, e sempre com Consultor e Empreiteiro. */
 export async function listContactTypes(): Promise<string[]> {
   const roles = await apiFetch<ApiRole[]>("/contacts/roles");
-  return withConsultantRole(roles.map((role) => role.name).filter((name) => !isInvestorRole(name)));
+  return withDefaultRoles(roles.map((role) => role.name).filter((name) => !isInvestorRole(name)));
 }
 
 /** Papéis que se podem usar no filtro por tipo (sem Investidor; "Outro" não existe no backend). */
@@ -195,16 +202,26 @@ export async function searchContacts({ q = "", type = "", page, perPage }: Conta
 }
 
 /**
- * Consultores para o `Select` das leads (tarefa 10): GET /api/contacts/search?role_id=<id do papel Consultor>.
- * O backend filtra pelo id do papel (não pelo nome), por isso o nome é convertido aqui. Lê as páginas todas.
+ * Contactos de um tipo: GET /api/contacts/search?role_id=<id do papel>. O backend filtra pelo id do papel
+ * (não pelo nome), por isso o nome é convertido aqui. Lê as páginas todas.
  */
-export async function listConsultants(): Promise<Contact[]> {
-  const consultants: Contact[] = [];
+async function listContactsWithRole(role: string): Promise<Contact[]> {
+  const contacts: Contact[] = [];
   for (let page = 1; ; page++) {
-    const result = await searchContacts({ type: CONSULTANT_ROLE, page, perPage: 100 });
-    consultants.push(...result.contacts);
-    if (page >= result.pages) return consultants;
+    const result = await searchContacts({ type: role, page, perPage: 100 });
+    contacts.push(...result.contacts);
+    if (page >= result.pages) return contacts;
   }
+}
+
+/** Consultores para o `Select` das leads (tarefa 10). */
+export async function listConsultants(): Promise<Contact[]> {
+  return listContactsWithRole(CONSULTANT_ROLE);
+}
+
+/** Empreiteiros para o `Select` e a importação do orçamento das obras. */
+export async function listContractors(): Promise<Contact[]> {
+  return listContactsWithRole(CONTRACTOR_ROLE);
 }
 
 export async function getContact(id: number): Promise<Contact> {

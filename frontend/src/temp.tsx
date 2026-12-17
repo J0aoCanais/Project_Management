@@ -14,8 +14,7 @@ import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api
 import type { OperationDetail } from "./api/operationsApi";
 import type { LeadSource, MovementCategory, PhaseSetting, Role, SettingsUser } from "./api/settingsApi";
 import type { CurrentUser } from "./api/userApi";
-import type { WorkDetail, WorkOptions } from "./api/worksApi";
-import { BUDGET_CATEGORIES, PHOTO_STAGES, WORK_DOCUMENT_TYPES, WORK_STATES } from "./lib/workRules";
+import { WORK_DOCUMENT_TYPES, type WorkState } from "./lib/workRules";
 
 // TODO: trocar pelo endpoint (zonas). Usado por leads, oportunidades e imóveis.
 export const zoneOptions = ["Baixa", "Alta", "Celas", "Solum", "Santa Clara", "Olivais"];
@@ -642,29 +641,49 @@ export const documentsFixture = [
 ];
 // ---- Obras ----
 
-// TODO: trocar pelo endpoint quando existir.
-/** Operações que se podem escolher numa obra: as mesmas de Operações (tarefa 05). */
-export const workOperationOptions = operationsFixture.map((operation) => ({ id: operation.id, code: operation.code, name: `${operation.code} · ${operation.zone}` }));
+// As Obras já vêm do backend (/api/works). Estes dados só servem as Finanças (itens de orçamento dos
+// movimentos) e os Documentos (obras a que se associa um documento), enquanto essas áreas não estão ligadas.
+// TODO: trocar pelos endpoints quando as Finanças e os Documentos forem ligados ao backend.
+interface WorkFixtureItem {
+  id: number;
+  categoryName: string;
+  contractorId: number;
+  contractorName: string;
+  budgetedValue: number;
+  contractedValue: number;
+  executedValue: number;
+  invoicedValue: number;
+  paidValue: number;
+  progressPercent: number;
+  completed?: boolean;
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  realStartDate?: string;
+  realEndDate?: string;
+}
 
-export const workContractorOptions = [
-  { id: 1, name: "Construções Silva & Filhos, Lda." },
-  { id: 2, name: "Reabilita Coimbra, Unipessoal" },
-  { id: 3, name: "Instalações Elétricas Mondego" },
-  { id: 4, name: "Climatização do Centro" },
-  { id: 5, name: "Carpintaria Moderna, Lda." },
-  { id: 6, name: "Pinturas & Remodelações Beira" },
-];
+interface WorkFixture {
+  id: number;
+  name: string;
+  state: WorkState;
+  plannedStartDate?: string;
+  plannedEndDate?: string;
+  realStartDate?: string;
+  realEndDate?: string;
+  operationId: number;
+  operationCode: string;
+  operationName: string;
+  notes?: string;
+  totalBudget: number;
+  totalContracted: number;
+  totalExecuted: number;
+  totalInvoiced: number;
+  totalPaid: number;
+  executedPercent: number;
+  budgetItems: WorkFixtureItem[];
+}
 
-export const workOptionsFixture: WorkOptions = {
-  operations: workOperationOptions,
-  states: [...WORK_STATES],
-  categories: [...BUDGET_CATEGORIES],
-  contractors: workContractorOptions,
-  documentTypes: [...WORK_DOCUMENT_TYPES],
-  photoStages: [...PHOTO_STAGES],
-};
-
-export const worksFixture: WorkDetail[] = [
+export const worksFixture: WorkFixture[] = [
   {
     id: 1,
     name: "Obra Baixa",

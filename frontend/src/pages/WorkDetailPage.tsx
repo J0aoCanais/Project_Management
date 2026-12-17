@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
+import { operationLabel } from "../api/worksApi";
 import DocumentsPanel from "../components/documents/DocumentsPanel";
 import Button from "../components/ui/Button";
 import ButtonLink from "../components/ui/ButtonLink";
@@ -10,6 +11,7 @@ import EmptyState from "../components/ui/EmptyState";
 import EntityHeader from "../components/ui/EntityHeader";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
+import Notice from "../components/ui/Notice";
 import Pill from "../components/ui/Pill";
 import Tabs from "../components/ui/Tabs";
 import BudgetTable from "../components/works/BudgetTable";
@@ -19,11 +21,7 @@ import WorkActions from "../components/works/WorkActions";
 import WorkForm from "../components/works/WorkForm";
 import WorkSummary from "../components/works/WorkSummary";
 import { WORK_STATE_TONES } from "../components/works/workStateTones";
-import {
-  useMarkWorkCompleted,
-  useUpdateWork,
-  useWork,
-} from "../hooks/useWorks";
+import { useArchiveWork, useMarkWorkCompleted, useUpdateWork, useWork } from "../hooks/useWorks";
 import type { WorkFormValues } from "../lib/workRules";
 
 const tabs = [
@@ -40,6 +38,7 @@ const EDIT_FORM_ID = "edit-work-form";
 function WorkDetailPage() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
   const [backTo] = useState(
@@ -50,8 +49,9 @@ function WorkDetailPage() {
 
   const workId = Number(id);
   const { data: work, isPending, error, refetch } = useWork(workId);
-  const updateMutation = useUpdateWork(workId);
+  const updateMutation = useUpdateWork();
   const markCompletedMutation = useMarkWorkCompleted();
+  const archiveMutation = useArchiveWork();
 
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "resumo";
 
@@ -75,15 +75,15 @@ function WorkDetailPage() {
     updateMutation.mutate(
       {
         id: work.id,
+        // Sem operation_id (não se muda). Os campos vazios vão como "" para o backend os limpar (null).
         input: {
           name: values.name,
-          operationId: Number(values.operationId),
           state: values.state,
-          plannedStartDate: values.plannedStartDate,
-          plannedEndDate: values.plannedEndDate,
-          realStartDate: values.realStartDate,
-          realEndDate: values.realEndDate,
-          notes: values.notes,
+          plannedStartDate: values.plannedStartDate ?? "",
+          plannedEndDate: values.plannedEndDate ?? "",
+          realStartDate: values.realStartDate ?? "",
+          realEndDate: values.realEndDate ?? "",
+          notes: values.notes ?? "",
         },
       },
       {
@@ -96,8 +96,17 @@ function WorkDetailPage() {
   };
 
   const handleMarkCompleted = () => {
-    markCompletedMutation.mutate(work.id);
+    archiveMutation.reset();
+    markCompletedMutation.mutate(work);
   };
+
+  const handleArchive = () => {
+    markCompletedMutation.reset();
+    archiveMutation.mutate(work.id, { onSuccess: () => navigate(backTo, { replace: true }) });
+  };
+
+  const actionError = markCompletedMutation.error ?? archiveMutation.error;
+  const isCompleted = work.state === "Concluída";
 
   return (
     <>
@@ -110,7 +119,7 @@ function WorkDetailPage() {
             <Pill tone={WORK_STATE_TONES[work.state]}>{work.state}</Pill>
             <span className="text-muted">·</span>
             <Link to={`/operacoes/${work.operationId}`} className="text-brand hover:underline">
-              {work.operationCode} · {work.operationName}
+              {operationLabel({ code: work.operationCode, zone: work.operationZone })}
             </Link>
           </div>
         }
@@ -119,10 +128,22 @@ function WorkDetailPage() {
             work={work}
             onEdit={() => setIsEditing(true)}
             onMarkCompleted={handleMarkCompleted}
-            isPending={markCompletedMutation.isPending}
+            onArchive={handleArchive}
+            isPending={markCompletedMutation.isPending || archiveMutation.isPending}
           />
         }
       />
+
+      {actionError && (
+        <div role="alert" className="mb-3">
+          <Notice tone="warning">{actionError.message}</Notice>
+        </div>
+      )}
+      {isCompleted && (
+        <div className="mb-3">
+          <Notice>Obra concluída: já não pode ser editada nem ter o orçamento alterado.</Notice>
+        </div>
+      )}
 
       <div className="mb-3 max-w-[560px]">
         <PlanningBar work={work} />
@@ -164,6 +185,7 @@ function WorkDetailPage() {
         >
           <WorkForm
             formId={EDIT_FORM_ID}
+            operationText={operationLabel({ code: work.operationCode, zone: work.operationZone })}
             initialValues={{
               name: work.name,
               operationId: work.operationId,

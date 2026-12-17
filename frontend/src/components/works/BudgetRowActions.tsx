@@ -11,7 +11,7 @@ interface Props {
 
 const iconButton = "rounded p-1 text-muted hover:bg-surface hover:text-ink";
 
-/** Ações de uma linha do orçamento: marcar como concluída / reabrir, editar e remover. */
+/** Ações de uma linha do orçamento: marcar como concluída (100%) / reabrir (abre o formulário para a nova %), editar e remover. */
 function BudgetRowActions({ item, busy = false, onEdit, onToggleCompleted, onDelete }: Props) {
   const toggleLabel = item.completed ? "Reabrir" : "Marcar como concluída";
   return (

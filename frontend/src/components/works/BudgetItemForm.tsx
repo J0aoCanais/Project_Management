@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { BudgetItem, NewBudgetItem } from "../../api/worksApi";
-import { useWorkOptions } from "../../hooks/useWorks";
+import { useContractors } from "../../hooks/useContacts";
 import {
   BUDGET_CATEGORIES,
   MONEY,
@@ -32,21 +32,19 @@ function BudgetItemForm({
   formId = "budget-item-form",
   period,
 }: Props) {
-  const { data: options } = useWorkOptions();
+  const contractors = useContractors();
 
   const [categoryName, setCategoryName] = useState(
     initialValues?.categoryName ?? BUDGET_CATEGORIES[0],
   );
-  const [contractorName, setContractorName] = useState(
-    initialValues?.contractorName ?? options?.contractors[0]?.name ?? "",
-  );
+  const [contactId, setContactId] = useState(initialValues?.contactId ? String(initialValues.contactId) : "");
   const [budgetedValue, setBudgetedValue] = useState(initialValues?.budgetedValue ?? 0);
   const [contractedValue, setContractedValue] = useState(initialValues?.contractedValue ?? 0);
   const [executedValue, setExecutedValue] = useState(initialValues?.executedValue ?? 0);
   const [invoicedValue, setInvoicedValue] = useState(initialValues?.invoicedValue ?? 0);
   const [paidValue, setPaidValue] = useState(initialValues?.paidValue ?? 0);
   const [progressPercent, setProgressPercent] = useState(initialValues?.progressPercent ?? 0);
-  // Uma categoria marcada como concluída no orçamento conta como 100%; reabre-se na tabela.
+  // Uma categoria concluída é a que tem 100%: reabre-se baixando a %.
   const completed = Boolean(initialValues?.completed);
   const [dates, setDates] = useState<BudgetItemDates>({
     plannedStartDate: initialValues?.plannedStartDate ?? "",
@@ -58,7 +56,7 @@ function BudgetItemForm({
 
   const values: BudgetItemValues = {
     categoryName,
-    contractorName: contractorName || (options?.contractors[0]?.name ?? ""),
+    contactId: Number(contactId) || null,
     budgetedValue,
     contractedValue,
     executedValue,
@@ -76,13 +74,10 @@ function BudgetItemForm({
 
     if (Object.keys(errors).length > 0) return;
 
-    const contractorObj = options?.contractors.find((c) => c.name === values.contractorName);
-
     onSubmit({
       id: initialValues?.id,
       categoryName: values.categoryName,
-      contractorName: values.contractorName,
-      contractorId: contractorObj?.id,
+      contactId: values.contactId ?? null,
       budgetedValue: values.budgetedValue,
       contractedValue: values.contractedValue,
       executedValue: values.executedValue,
@@ -96,7 +91,12 @@ function BudgetItemForm({
     });
   };
 
-  const contractorOptionsList = (options?.contractors ?? []).map((c) => c.name);
+  // Contactos do tipo Empreiteiro. O atual fica na lista mesmo que já não tenha esse tipo.
+  const contractorOptions = (contractors.data ?? []).map((contact) => ({ value: String(contact.id), label: contact.name }));
+  if (initialValues?.contactId && !contractorOptions.some((option) => option.value === String(initialValues.contactId))) {
+    contractorOptions.unshift({ value: String(initialValues.contactId), label: initialValues.contractorName || "Empreiteiro atual" });
+  }
+  const noContractors = contractors.isSuccess && contractorOptions.length === 0;
 
   return (
     <form id={formId} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
@@ -111,15 +111,19 @@ function BudgetItemForm({
         />
       </FormField>
 
-      <FormField label="Empreiteiro (contacto)" error={showErrors ? errors.contractorName : undefined}>
+      <FormField label="Empreiteiro (contacto)" error={showErrors ? errors.contactId : undefined}>
         <Select
           label="Empreiteiro"
-          value={contractorName}
-          onChange={setContractorName}
-          options={contractorOptionsList}
-          placeholder="Selecionar empreiteiro…"
+          value={contactId}
+          onChange={setContactId}
+          options={contractorOptions}
+          placeholder={contractors.isPending ? "A carregar empreiteiros…" : "Selecionar empreiteiro…"}
+          invalid={showErrors && !!errors.contactId}
+          searchable
         />
       </FormField>
+      {noContractors && <Notice>Ainda não há contactos do tipo Empreiteiro. Crie-os em Contactos.</Notice>}
+      {contractors.isError && <Notice tone="warning">Não foi possível carregar os empreiteiros.</Notice>}
 
       <div className="grid grid-cols-1 gap-2.5 min-[721px]:grid-cols-2">
         <FormField label="Valor previsto" error={showErrors ? errors.budgetedValue : undefined}>
@@ -186,18 +190,17 @@ function BudgetItemForm({
       </div>
 
       <FormField
-        label={completed ? "% concluída (categoria concluída)" : "% concluída"}
+        label={completed ? "% concluída (indique uma % menor para reabrir)" : "% concluída"}
         error={showErrors ? errors.progressPercent : undefined}
         className="min-[721px]:max-w-[50%]"
       >
         <NumberInput
-          value={completed ? 100 : progressPercent}
+          value={progressPercent}
           onChange={setProgressPercent}
           suffix="%"
           min={PROGRESS.min}
           max={PROGRESS.max}
           decimals={PROGRESS.decimals}
-          disabled={completed}
           invalid={showErrors && !!errors.progressPercent}
         />
       </FormField>

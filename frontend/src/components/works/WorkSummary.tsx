@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-import type { WorkDetail } from "../../api/worksApi";
+import { operationLabel, type WorkDetail } from "../../api/worksApi";
 import { formatIsoDate, formatMoney } from "../../lib/format";
 import { calcWorkDeviation } from "../../lib/workRules";
 import Panel from "../ui/Panel";
@@ -17,11 +17,11 @@ function WorkSummary({ work }: Props) {
   const deviation = calcWorkDeviation(work.plannedEndDate, work.realEndDate, isCompleted);
 
   const budgetSegments = [
-    { label: "Previsto", value: work.totalBudget, tone: "dark" as const },
-    { label: "Contratado", value: work.totalContracted, tone: "light" as const },
-    { label: "Executado", value: work.totalExecuted, tone: "main" as const },
-    { label: "Faturado", value: work.totalInvoiced, tone: "amber" as const },
-    { label: "Pago", value: work.totalPaid, tone: "green" as const },
+    { label: "Previsto", value: work.totals.budgeted, tone: "dark" as const },
+    { label: "Contratado", value: work.totals.contracted, tone: "light" as const },
+    { label: "Executado", value: work.totals.executed, tone: "main" as const },
+    { label: "Faturado", value: work.totals.invoiced, tone: "amber" as const },
+    { label: "Pago", value: work.totals.paid, tone: "green" as const },
   ];
 
   const fields: { label: string; value: React.ReactNode; wide?: boolean }[] = [
@@ -49,7 +49,7 @@ function WorkSummary({ work }: Props) {
       label: "Operação associada",
       value: (
         <Link to={`/operacoes/${work.operationId}`} className="text-brand hover:underline">
-          {work.operationCode} · {work.operationName}
+          {operationLabel({ code: work.operationCode, zone: work.operationZone })}
         </Link>
       ),
     },

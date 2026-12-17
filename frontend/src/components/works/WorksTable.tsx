@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
-import type { WorkCard } from "../../api/worksApi";
-import { formatIsoDate, formatMoney } from "../../lib/format";
+import { operationLabel, type WorkCard } from "../../api/worksApi";
+import { formatIsoDate } from "../../lib/format";
 import Pill from "../ui/Pill";
 import Table, { type TableColumn } from "../ui/Table";
 import PlanningBar from "./PlanningBar";
@@ -27,7 +27,7 @@ function WorksTable({ works, onRowClick, hideOperationColumn = false }: Props) {
       cols.push({
         key: "operation",
         header: "Operação",
-        render: (work) => <span className="text-muted">{work.operationCode}</span>,
+        render: (work) => <span className="text-muted">{operationLabel({ code: work.operationCode, zone: work.operationZone })}</span>,
       });
     }
 
@@ -46,12 +46,6 @@ function WorksTable({ works, onRowClick, hideOperationColumn = false }: Props) {
         key: "plannedEnd",
         header: "Fim previsto",
         render: (work) => (work.plannedEndDate ? formatIsoDate(work.plannedEndDate) : "—"),
-      },
-      {
-        key: "budget",
-        header: "Orçamento",
-        align: "right",
-        render: (work) => <span className="tabular-nums font-semibold">{formatMoney(work.totalBudget)}</span>,
       },
       {
         key: "planning",

@@ -16,7 +16,7 @@ interface Props {
 
 /**
  * Prazo decorrido (barra clara, até hoje) com a execução por cima (barra sólida). Vermelha se a obra está atrasada.
- * A execução é a % concluída das etapas, pesada pelo valor orçamentado (`executedPercent` da obra).
+ * A execução é a `executed_percentage` do backend (`executedPercent` da obra).
  */
 function PlanningBar({ work, compact = false, today = todayIso() }: Props) {
   const progress = planningProgress(work, today);

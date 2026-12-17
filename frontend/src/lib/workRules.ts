@@ -7,7 +7,6 @@ export const WORK_TEXT_LIMITS = {
   name: 80,
   notes: 500,
   categoryName: 80,
-  contractorName: 80,
 } as const;
 
 export const MIN_WORK_NAME_LENGTH = 3;
@@ -116,6 +115,8 @@ export function workFormErrors(values: WorkFormValues): Record<string, string> {
   const realDatesErr = datesError(values.realStartDate, values.realEndDate);
   if (realDatesErr) {
     errors.realEndDate = realDatesErr;
+  } else if (values.realEndDate && !values.realStartDate) {
+    errors.realEndDate = "Um fim real precisa de um início real.";
   }
 
   if (values.notes && values.notes.length > WORK_TEXT_LIMITS.notes) {
@@ -127,7 +128,8 @@ export function workFormErrors(values: WorkFormValues): Record<string, string> {
 
 export interface BudgetItemValues {
   categoryName: string;
-  contractorName: string;
+  /** Contacto do tipo Empreiteiro. */
+  contactId?: number | null;
   budgetedValue: number;
   contractedValue: number;
   executedValue: number;
@@ -186,6 +188,9 @@ function budgetDatesErrors(values: BudgetItemValues, period?: WorkPeriod): Recor
     }
     const orderError = datesError(values[startKey], values[endKey]);
     if (orderError && !errors[endKey]) errors[endKey] = orderError;
+    if (startKey === "realStartDate" && values.realEndDate && !values.realStartDate && !errors.realEndDate) {
+      errors.realEndDate = "Um fim real precisa de um início real.";
+    }
   }
   return errors;
 }
@@ -209,11 +214,8 @@ export function budgetItemErrors(values: BudgetItemValues, period?: WorkPeriod):
     errors.categoryName = "Categoria inválida: use uma das categorias da lista.";
   }
 
-  const contractor = values.contractorName.trim();
-  if (!contractor) {
-    errors.contractorName = "Indique o empreiteiro.";
-  } else if (contractor.length > WORK_TEXT_LIMITS.contractorName) {
-    errors.contractorName = `Máximo de ${WORK_TEXT_LIMITS.contractorName} caracteres.`;
+  if (!values.contactId) {
+    errors.contactId = "Escolha o empreiteiro.";
   }
 
   if (!fitsRule(values.budgetedValue) || values.budgetedValue < 0) {
@@ -356,7 +358,6 @@ export function budgetItemState(item: WorkDates & { completed?: boolean }, today
 }
 
 interface ProgressItem {
-  budgetedValue: number;
   progressPercent?: number;
   completed?: boolean;
 }
@@ -365,19 +366,4 @@ interface ProgressItem {
 export function budgetItemProgress(item: ProgressItem): number {
   if (item.completed) return 100;
   return Math.max(0, Math.min(100, item.progressPercent ?? 0));
-}
-
-/**
- * % executada da obra: média das etapas pesada pelo valor orçamentado, com uma casa decimal.
- * Ex.: 8 000 € a 100% e 2 000 € a 50% → 90%. Sem valores orçamentados, usa a média simples.
- */
-export function weightedProgress(items: ProgressItem[]): number {
-  if (!items.length) return 0;
-  const weight = (item: ProgressItem) => Math.max(0, item.budgetedValue || 0);
-  const totalBudget = items.reduce((sum, item) => sum + weight(item), 0);
-  const average =
-    totalBudget > 0
-      ? items.reduce((sum, item) => sum + budgetItemProgress(item) * weight(item), 0) / totalBudget
-      : items.reduce((sum, item) => sum + budgetItemProgress(item), 0) / items.length;
-  return Math.round(average * 10) / 10;
 }

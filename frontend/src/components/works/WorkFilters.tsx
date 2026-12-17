@@ -1,11 +1,13 @@
 import { WORK_STATES } from "../../lib/workRules";
 import Filters from "../ui/Filters";
+import type { SelectOption } from "../ui/Select";
 
 interface Props {
   query: string;
   status: string;
   operation: string;
-  operationOptions: string[];
+  /** Id da operação (valor) e "código · zona" (texto). */
+  operationOptions: SelectOption[];
   onChange: (key: "q" | "estado" | "operacao", value: string) => void;
 }
 
@@ -13,7 +15,7 @@ function WorkFilters({ query, status, operation, operationOptions, onChange }: P
   return (
     <Filters
       search={{
-        placeholder: "Pesquisar por obra ou operação...",
+        placeholder: "Pesquisar por obra ou código da operação...",
         value: query,
         onChange: (value) => onChange("q", value),
       }}

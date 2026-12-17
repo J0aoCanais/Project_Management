@@ -14,7 +14,7 @@ import BudgetImportDrawer from "./BudgetImportDrawer";
 import BudgetRowActions from "./BudgetRowActions";
 import BudgetTotals from "./BudgetTotals";
 import NewBudgetItemDrawer from "./NewBudgetItemDrawer";
-import { useDeleteBudgetItem, useSetBudgetItemCompleted } from "../../hooks/useWorks";
+import { useCompleteBudgetItem, useDeleteBudgetItem } from "../../hooks/useWorks";
 
 interface Props {
   work: WorkDetail;
@@ -25,15 +25,27 @@ function BudgetTable({ work }: Props) {
   const [isAdding, setIsAdding] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const deleteMutation = useDeleteBudgetItem(work.id);
-  const completedMutation = useSetBudgetItemCompleted(work.id);
+  const completeMutation = useCompleteBudgetItem(work.id);
+  // Uma obra concluída fica fechada: o backend recusa (409) qualquer alteração ao orçamento.
+  const readOnly = work.state === "Concluída";
+  const actionError = completeMutation.error ?? deleteMutation.error;
 
   const handleDelete = (item: BudgetItem) => {
     if (window.confirm(`Tem a certeza que deseja remover a categoria "${item.categoryName}"?`)) {
+      completeMutation.reset();
       deleteMutation.mutate(item.id);
     }
   };
 
-  const toggleCompleted = (item: BudgetItem) => completedMutation.mutate({ itemId: item.id, completed: !item.completed });
+  // Concluir põe a % a 100; reabrir abre o formulário do item para indicar a nova %.
+  const toggleCompleted = (item: BudgetItem) => {
+    if (item.completed) {
+      setEditingItem(item);
+      return;
+    }
+    deleteMutation.reset();
+    completeMutation.mutate(item.id);
+  };
 
   const money = (key: "budgetedValue" | "executedValue" | "invoicedValue", item: BudgetItem) => (
     <span className="tabular-nums">{formatMoney(item[key])}</span>
@@ -70,21 +82,23 @@ function BudgetTable({ work }: Props) {
       align: "right",
       render: (item) => <span className="tabular-nums text-success">{formatMoney(item.paidValue)}</span>,
     },
-    {
+  ];
+  if (!readOnly) {
+    columns.push({
       key: "actions",
       header: "",
       align: "right",
       render: (item) => (
         <BudgetRowActions
           item={item}
-          busy={completedMutation.isPending}
+          busy={completeMutation.isPending || deleteMutation.isPending}
           onEdit={setEditingItem}
           onToggleCompleted={toggleCompleted}
           onDelete={handleDelete}
         />
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <Panel className="overflow-hidden">
@@ -97,18 +111,22 @@ function BudgetTable({ work }: Props) {
           <Button icon="download" onClick={() => void downloadBudgetTemplate()}>
             Descarregar template
           </Button>
-          <Button icon="upload" onClick={() => setIsImporting(true)}>
-            Importar orçamento
-          </Button>
-          <Button variant="primary" icon="plus" onClick={() => setIsAdding(true)}>
-            Nova categoria
-          </Button>
+          {!readOnly && (
+            <>
+              <Button icon="upload" onClick={() => setIsImporting(true)}>
+                Importar orçamento
+              </Button>
+              <Button variant="primary" icon="plus" onClick={() => setIsAdding(true)}>
+                Nova categoria
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      {completedMutation.isError && (
+      {actionError && (
         <div role="alert" className="p-2.5">
-          <Notice tone="warning">Não foi possível alterar o estado da categoria. Tente novamente.</Notice>
+          <Notice tone="warning">{actionError.message}</Notice>
         </div>
       )}
 
@@ -118,7 +136,7 @@ function BudgetTable({ work }: Props) {
             columns={columns}
             rows={work.budgetItems}
             getRowKey={(item) => item.id}
-            onRowClick={(item) => setEditingItem(item)}
+            onRowClick={readOnly ? undefined : (item) => setEditingItem(item)}
           />
           <BudgetTotals items={work.budgetItems} />
         </>
@@ -126,14 +144,16 @@ function BudgetTable({ work }: Props) {
         <EmptyState
           message="Ainda não existem categorias de orçamento nesta obra."
           action={
-            <Button variant="primary" icon="plus" onClick={() => setIsAdding(true)}>
-              Adicionar categoria
-            </Button>
+            readOnly ? undefined : (
+              <Button variant="primary" icon="plus" onClick={() => setIsAdding(true)}>
+                Adicionar categoria
+              </Button>
+            )
           }
         />
       )}
 
-      {(isAdding || editingItem) && (
+      {!readOnly && (isAdding || editingItem) && (
         <NewBudgetItemDrawer
           workId={work.id}
           itemToEdit={editingItem}
@@ -144,7 +164,7 @@ function BudgetTable({ work }: Props) {
           }}
         />
       )}
-      {isImporting && <BudgetImportDrawer work={work} onClose={() => setIsImporting(false)} />}
+      {!readOnly && isImporting && <BudgetImportDrawer work={work} onClose={() => setIsImporting(false)} />}
     </Panel>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 
-import { useWorkOptions } from "../../hooks/useWorks";
+import { operationLabel, type WorkOperation } from "../../api/worksApi";
 import {
   WORK_STATES,
   WORK_TEXT_LIMITS,
@@ -13,8 +13,15 @@ import Notice from "../ui/Notice";
 import Select from "../ui/Select";
 import { inputClasses } from "../ui/inputClasses";
 
+/** No editar não se pode escolher Concluída: fecha a obra e tem confirmação própria ("Marcar como concluída"). */
+const EDITABLE_STATES = WORK_STATES.filter((state) => state !== "Concluída");
+
 interface Props {
   initialValues?: Partial<WorkFormValues>;
+  /** Operações que se podem escolher ao criar. */
+  operations?: WorkOperation[];
+  /** No editar a operação não se muda: mostra-se só o texto ("código · zona"). */
+  operationText?: string;
   onSubmit: (values: WorkFormValues) => void;
   isSubmitting?: boolean;
   serverError?: string | null;
@@ -24,13 +31,13 @@ interface Props {
 
 function WorkForm({
   initialValues,
+  operations = [],
+  operationText,
   onSubmit,
   serverError,
   formId = "work-form",
   isEdit = false,
 }: Props) {
-  const { data: options } = useWorkOptions();
-
   const [name, setName] = useState(initialValues?.name ?? "");
   const [operationId, setOperationId] = useState(
     initialValues?.operationId ? String(initialValues.operationId) : "",
@@ -72,14 +79,7 @@ function WorkForm({
     });
   };
 
-  const operationList = options?.operations ?? [];
-  const selectedOp = operationList.find((op) => String(op.id) === operationId);
-  const operationLabels = operationList.map((op) => op.name);
-
-  const handleOperationChange = (label: string) => {
-    const found = operationList.find((op) => op.name === label);
-    setOperationId(found ? String(found.id) : "");
-  };
+  const operationOptions = operations.map((op) => ({ value: String(op.id), label: operationLabel(op) }));
 
   return (
     <form id={formId} noValidate onSubmit={handleSubmit} className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
@@ -97,24 +97,29 @@ function WorkForm({
         />
       </FormField>
 
-      <FormField label="Operação" error={showErrors ? errors.operationId : undefined}>
-        <Select
-          label="Operação"
-          value={selectedOp ? selectedOp.name : ""}
-          onChange={handleOperationChange}
-          options={operationLabels}
-          placeholder="Selecionar operação…"
-        />
-      </FormField>
+      {isEdit ? (
+        <div>
+          <span className="mb-1 block text-[11px] text-muted">Operação</span>
+          <p className="text-xs font-semibold text-ink">{operationText}</p>
+        </div>
+      ) : (
+        <FormField label="Operação" error={showErrors ? errors.operationId : undefined}>
+          <Select
+            label="Operação"
+            value={operationId}
+            onChange={setOperationId}
+            options={operationOptions}
+            placeholder="Selecionar operação…"
+            searchable
+          />
+        </FormField>
+      )}
 
-      <FormField label="Estado">
-        <Select
-          label="Estado"
-          value={state}
-          onChange={(val) => setState(val as WorkState)}
-          options={[...WORK_STATES]}
-        />
-      </FormField>
+      {isEdit && (
+        <FormField label="Estado">
+          <Select label="Estado" value={state} onChange={(val) => setState(val as WorkState)} options={EDITABLE_STATES} />
+        </FormField>
+      )}
 
       <div className="grid grid-cols-1 gap-2.5 min-[721px]:grid-cols-2">
         <FormField label="Início previsto">

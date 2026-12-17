@@ -27,7 +27,7 @@ const columns: TableColumn<ParsedBudgetRow>[] = [
         <span className="text-[11px] text-success">Linha {row.line}: sem erros</span>
       ),
   },
-  { key: "contractor", header: "Empreiteiro", truncate: true, render: (row) => cell(row, row.item.contractorName) },
+  { key: "contractor", header: "Empreiteiro", truncate: true, render: (row) => cell(row, row.item.contractorName ?? "") },
   { key: "contracted", header: "Contratado", align: "right", render: (row) => cell(row, formatMoney(row.item.contractedValue)) },
 ];
 

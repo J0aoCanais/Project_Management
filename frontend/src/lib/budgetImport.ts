@@ -99,9 +99,12 @@ const MONEY_LABELS: Record<(typeof MONEY_FIELDS)[number], string> = {
 
 const lowerFirst = (message: string) => message.charAt(0).toLowerCase() + message.slice(1).replace(/\.$/, "");
 
-/** Converte as linhas lidas em itens e junta os erros de cada uma. As linhas vazias são ignoradas. */
+/**
+ * Converte as linhas lidas em itens e junta os erros de cada uma. As linhas vazias são ignoradas.
+ * O empreiteiro é um contacto do tipo Empreiteiro, procurado pelo nome: um nome que não exista é erro nessa linha.
+ */
 export function parseBudgetRows(rows: ImportRow[], period: WorkPeriod, contractors: { id: number; name: string }[]): ParsedBudgetRow[] {
-  const contractorIds = new Map(contractors.map((c) => [c.name.toLowerCase(), c.id]));
+  const contractorIds = new Map(contractors.map((c) => [c.name.trim().toLowerCase(), c.id]));
 
   return rows
     .filter((row) => row.cells.some((cell) => !isBlank(cell)))
@@ -117,11 +120,14 @@ export function parseBudgetRows(rows: ImportRow[], period: WorkPeriod, contracto
       if (plannedEndDate === null) messages.push("fim previsto inválido (use dd/mm/aaaa)");
 
       const contractorName = text(cells[1] ?? null);
+      const contactId = contractorIds.get(contractorName.toLowerCase()) ?? null;
+      if (!contractorName) messages.push("indique o empreiteiro");
+      else if (!contactId) messages.push(`o empreiteiro "${contractorName}" não existe nos contactos (tipo Empreiteiro)`);
       const item: NewBudgetItem = {
         // Só as categorias da lista do cliente; aceita-as escritas com outras maiúsculas.
         categoryName: normalizeBudgetCategory(text(cells[0] ?? null)),
         contractorName,
-        contractorId: contractorIds.get(contractorName.toLowerCase()),
+        contactId,
         budgetedValue: amounts[0],
         contractedValue: amounts[1],
         executedValue: amounts[2],
@@ -138,6 +144,7 @@ export function parseBudgetRows(rows: ImportRow[], period: WorkPeriod, contracto
         ...MONEY_FIELDS.filter((_, index) => parseImportNumber(cells[2 + index] ?? null) === null),
         ...(plannedStartDate === null ? ["plannedStartDate"] : []),
         ...(plannedEndDate === null ? ["plannedEndDate"] : []),
+        "contactId",
       ]);
       for (const [field, message] of Object.entries(ruleErrors)) {
         if (!unreadable.has(field)) messages.push(lowerFirst(message));

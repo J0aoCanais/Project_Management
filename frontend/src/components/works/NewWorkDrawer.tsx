@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import type { WorkDetail } from "../../api/worksApi";
-import { useCreateWork } from "../../hooks/useWorks";
+import type { WorkCard } from "../../api/worksApi";
+import { useCreateWork, useWorkOperations } from "../../hooks/useWorks";
 import type { WorkFormValues } from "../../lib/workRules";
 import Button from "../ui/Button";
 import Drawer from "../ui/Drawer";
@@ -9,13 +9,15 @@ import WorkForm from "./WorkForm";
 
 interface Props {
   onClose: () => void;
-  onCreated?: (work: WorkDetail) => void;
+  onCreated?: (work: WorkCard) => void;
 }
 
 const FORM_ID = "nova-obra-form";
 
 function NewWorkDrawer({ onClose, onCreated }: Props) {
   const create = useCreateWork();
+  // TODO: trocar pelas operações do endpoint de operações quando existir (branch OPE-01).
+  const operations = useWorkOperations();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const handleSubmit = (values: WorkFormValues) => {
@@ -24,7 +26,6 @@ function NewWorkDrawer({ onClose, onCreated }: Props) {
       {
         name: values.name,
         operationId: Number(values.operationId),
-        state: values.state,
         plannedStartDate: values.plannedStartDate,
         plannedEndDate: values.plannedEndDate,
         notes: values.notes,
@@ -57,6 +58,7 @@ function NewWorkDrawer({ onClose, onCreated }: Props) {
     >
       <WorkForm
         formId={FORM_ID}
+        operations={operations.data ?? []}
         onSubmit={handleSubmit}
         isSubmitting={create.isPending}
         serverError={serverError}

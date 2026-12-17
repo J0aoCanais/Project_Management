@@ -6,13 +6,14 @@ import {
   deleteContact,
   getContact,
   listConsultants,
+  listContractors,
   importContacts,
   listContactRoles,
   listContactTypes,
   listContacts,
   searchContacts,
   updateContact,
-  withConsultantRole,
+  withDefaultRoles,
   type ContactImportRow,
   type ContactInput,
   type ContactSearch,
@@ -34,15 +35,20 @@ export function useContactSearch(search: ContactSearch) {
   return useQuery({ queryKey: [...listKey, "search", search], queryFn: () => searchContacts(search), placeholderData: keepPreviousData });
 }
 
-/** Nomes dos papéis para o filtro por tipo (com Consultor, para se poder ver só os consultores). */
+/** Nomes dos papéis para o filtro por tipo (com Consultor e Empreiteiro, para se poderem ver mesmo antes de existirem). */
 export function useContactRoleNames(): string[] {
   const query = useQuery({ queryKey: ["contact-roles"], queryFn: listContactRoles, staleTime: 5 * 60_000 });
-  return withConsultantRole((query.data ?? []).map((role) => role.name));
+  return withDefaultRoles((query.data ?? []).map((role) => role.name));
 }
 
 /** Consultores (contactos com o tipo Consultor), para associar a uma lead. */
 export function useConsultants(enabled = true) {
   return useQuery({ queryKey: [...listKey, "consultants"], queryFn: listConsultants, enabled, staleTime: 60_000 });
+}
+
+/** Empreiteiros (contactos com o tipo Empreiteiro), para os itens do orçamento das obras. */
+export function useContractors(enabled = true) {
+  return useQuery({ queryKey: [...listKey, "contractors"], queryFn: listContractors, enabled, staleTime: 60_000 });
 }
 
 export function useContact(id: number) {
