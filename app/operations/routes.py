@@ -7,7 +7,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from marshmallow import ValidationError
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import or_, func
+from sqlalchemy import or_, func, union_all
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
@@ -141,6 +141,29 @@ def _next_operation_code():
     return f"{prefix}{max(numbers, default=0) + 1:03d}"
 
 
+def _active_operation_ids():
+    """Returns all operations in active phases and the 5 most recent in the last position of the pipeline"""
+    base_query = (
+        db.select(Operation.id)
+        .join(Operation.property)
+        .where(
+            Operation.deleted_at.is_(None),
+            Property.deleted_at.is_(None),
+        )
+    )
+
+    selected_ids = union_all(
+        base_query.where(Operation.phase_id != PIPELINE_LAST_POSITION),
+        base_query.where(Operation.phase_id == PIPELINE_LAST_POSITION)
+        .order_by(
+            Operation.phase_entered_at.desc(),
+            Operation.id.desc()
+        ).limit(5)
+    ).subquery()
+
+    return selected_ids
+
+
 
 #========================================
 #  2.Operations Read Endpoints (GET)
@@ -170,16 +193,17 @@ def get_operations():
     
     try:
         # base query: operation 
+        active_ids = _active_operation_ids()
         stmt = (
             db.select(Operation)
             .join(Operation.property)
             .join(Property.zone)
+            .join(active_ids, Operation.id == active_ids.c.id)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
                 joinedload(Operation.phase), selectinload(Operation.investments), 
                 selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
-            .where(Property.deleted_at.is_(None), Operation.deleted_at.is_(None))
         )
 
         stmt = get_accessible_operations(stmt)
@@ -526,7 +550,7 @@ def create_operation():
         return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
 
     try:
-        opportunity = db.session.get(Opportunity, data["opportunity_id"])
+        opportunity = db.session.get(Opportunity, data["opportunity_id"], with_for_update=True)
         if opportunity is None or opportunity.deleted_at is not None:
             return _fail({"opportunity_id": ["Opportunity not found"]}, HTTPStatus.BAD_REQUEST)
 
@@ -546,7 +570,7 @@ def create_operation():
         if existing:
             return _fail({"opportunity_id": ["Opportunity already has an operation"]}, HTTPStatus.CONFLICT)
 
-        if not _contact_exists(data["buyer_contact_id"]):
+        if data.get("buyer_contact_id") and not _contact_exists(data["buyer_contact_id"]):
             return _fail({"buyer_contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
 
         phase = db.session.get(Phase, INITIAL_PHASE_ID)
@@ -567,6 +591,13 @@ def create_operation():
         ]
         db.session.add(operation)
         enter_phase(operation, phase)
+
+        #Update opportunity
+        now = datetime.now(timezone.utc)
+        opportunity.converted_at = now
+        opportunity.last_activity_at = now
+        opportunity.activity_log.append(ActivityLog(type="Convertida em operação", created_at=now))
+
         db.session.commit()
 
         return jsonify(operation_summary_schema.dump(operation)), HTTPStatus.CREATED

@@ -128,7 +128,7 @@ def get_opportunities():
                 contains_eager(Opportunity.contact),
                 joinedload(Opportunity.phase),
             )
-            .where(Property.deleted_at.is_(None), Opportunity.deleted_at.is_(None))
+            .where(Property.deleted_at.is_(None), Opportunity.deleted_at.is_(None), Opportunity.converted_at.is_(None))
         )
         
         search_term = params["q"]
@@ -498,6 +498,7 @@ def change_opportunity_phase(opportunity_id: int):
         .where(
             Opportunity.id == opportunity_id,
             Opportunity.deleted_at.is_(None),
+            Opportunity.converted_at.is_(None)
         )
         .with_for_update()
     ).one_or_none()
@@ -584,6 +585,7 @@ def update_opportunity_finance(opportunity_id):
         .where(
             Opportunity.id == opportunity_id,
             Opportunity.deleted_at.is_(None),
+            Opportunity.converted_at.is_(None)
         )
         .with_for_update()
     ).one_or_none()

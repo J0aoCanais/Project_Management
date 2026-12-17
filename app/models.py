@@ -586,6 +586,7 @@ class Opportunity(FinanceDetails, Base):
 
     last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    converted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     phase_id: Mapped[int] = mapped_column(
