@@ -511,7 +511,7 @@ def create_operation():
             logger.error("Initial operation phase %s is missing", INITIAL_PHASE_ID)
             return _fail({"server": ["Internal server error"]}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
-        code = data.pop("code")
+        code = _next_operation_code() if data.get("code") is None else data.pop("code")
         if db.session.execute(db.select(Operation.id).where(Operation.code == code)).first():
             return _fail({"code": ["Code already in use"]}, HTTPStatus.CONFLICT)
 

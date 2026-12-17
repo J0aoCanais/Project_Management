@@ -147,9 +147,8 @@ class OperationCreateSchema(_OperationFields, BaseSchema):
             when omitted. Defaults to None.
     """
     opportunity_id = fields.Integer(required=True, validate=ID)
-    code = fields.String(load_default=None, validate=validate.Length(min=1, max=MAX_SHORT_TEXT))
+    code = fields.String(required=False, allow_none=False, validate=validate.Length(min=1, max=MAX_SHORT_TEXT))
 
-    buyer_contact_id = fields.Integer(required=True, allow_none=False, validate=ID)
     real_purchase_price = _money(required=True, allow_none=False, validate=POSITIVE_MONEY)
 
 
