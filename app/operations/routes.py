@@ -21,6 +21,7 @@ from ..schemas.operations_schema import (
     OperationListQuerySchema,
     OperationListItemSchema,
     OperationSummarySchema,
+    OperationFinanceSchema,
     OperationCreateSchema,
     OperationPrefillSchema,
     OperationPhaseChangeSchema,
@@ -39,6 +40,7 @@ INVESTMENT_SUMMARY_FIELDS = ("id", "committed_value", "profit_division", "return
 operation_list_schema = OperationListQuerySchema()
 operation_list_item_schema = OperationListItemSchema()
 operation_summary_schema = OperationSummarySchema()
+operation_finance_schema = OperationFinanceSchema()
 operation_activity_schema = ActivitySchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
 operation_work_response_schema = ConstructionWorkResponseSchema(only=WORK_SUMMARY_FIELDS)
@@ -176,10 +178,9 @@ def get_operations():
             db.select(Operation)
             .join(Operation.property)
             .join(Property.zone)
-            .join(Operation.opportunity)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
-                joinedload(Operation.phase), selectinload(Operation.investments), contains_eager(Operation.opportunity),
+                joinedload(Operation.phase), selectinload(Operation.investments), 
                 selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
             .where(Property.deleted_at.is_(None), Operation.deleted_at.is_(None))
@@ -261,10 +262,9 @@ def get_operation_summary(operation_id):
             db.select(Operation)
             .join(Operation.property)
             .join(Property.zone)
-            .join(Operation.opportunity)
             .options(
                 contains_eager(Operation.property).contains_eager(Property.zone),
-                joinedload(Operation.phase), selectinload(Operation.investments), contains_eager(Operation.opportunity),
+                joinedload(Operation.phase), selectinload(Operation.investments), 
                 selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items)
             )
             .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
@@ -292,6 +292,53 @@ def get_operation_summary(operation_id):
 
     except Exception:
         logger.exception("Failed to load operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@operations_bp.get("/<int:operation_id>/finance")
+def get_operation_finance(operation_id):
+    """
+    Retrieves the financial information and analysis for a specific operation.
+
+    Returns the opeartion's financial inputs, additional acquisition costs
+    and calculated financial figures, including investment, estimated margin
+    and investor returns.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): Unique identifier of the opportunity.
+
+    Returns:
+        OpportunityFinanceSchema: Financial details of the opportunity,
+            including inherited financial fields, additional acquisition
+            costs and calculated financial breakdown.
+    """
+
+    try:
+        stmt = (
+            db.select(Operation)
+            .options(
+                selectinload(Operation.other_costs), 
+                selectinload(Operation.construction_works).selectinload(ConstructionWork.budget_items),
+                selectinload(Operation.investments)
+            )
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+        )
+        stmt = get_accessible_operations(stmt)
+
+        operation = db.session.execute(stmt).scalars().one_or_none()
+        if operation is None:
+            return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+
+        return jsonify({
+            "success": True,
+            "data": operation_finance_schema.dump(operation),
+        }), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to load finance of operation %s", operation_id)
         return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 

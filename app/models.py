@@ -654,7 +654,7 @@ class Operation(FinanceDetails, Base):
     __tablename__ = "operation"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(512), nullable=False)
+    code: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     real_purchase_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     advertised_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     final_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
@@ -664,7 +664,7 @@ class Operation(FinanceDetails, Base):
         BigInteger, ForeignKey("phase.id"), nullable=False
     )
     buyer_contact_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("contact.id")
+        BigInteger, ForeignKey("contact.id"), nullable=True
     )
     opportunity_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("opportunity.id"), nullable=False, unique=True

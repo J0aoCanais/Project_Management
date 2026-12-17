@@ -27,7 +27,7 @@ from .zones_schema import ZoneResponseSchema
 from .properties_schema import PropertyResponseSchema
 from .contacts_schema import  ContactResponseSchema
 from .phases_schema import PhaseResponseSchema
-from .opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
+from .opportunity_schema import AcquisitionCostSchema
 
 # address/code/property_type/sale_motive: the board and the detail show the property without a second request.
 PROPERTY_SUMMARY_FIELDS = ("id", "code", "typology", "zone")
@@ -35,6 +35,12 @@ PROPERTY_SUMMARY_FIELDS = ("id", "code", "typology", "zone")
 #---------------------------------------------
 # Helper methods
 #---------------------------------------------
+def _percentage(**kwargs):
+    return fields.Decimal(
+        places=2, as_string=True, allow_nan=False,
+        validate=validate.Range(min=Decimal(0), max=Decimal(100)), **kwargs,
+    )
+
 def calculate_work_costs(works: ConstructionWork):
     """
         Returns the total work cost calculateted from an operation construction works.
@@ -51,13 +57,18 @@ def calculate_work_costs(works: ConstructionWork):
     return total
 
 def calculate_profit(
-    works,
+    real_purchace_price,
+    imt,
+    stamp_tax,
+    registry_costs,
+    other_costs_total,
+    construction_works,
+    advertised_value,
+    final_sale_value,
     irc,
     commission_percentage,
     commission_vat_percentage,
-    total_invested,
-    advertised_value,
-    real_purchace_price
+    passive_investors_percentage
 ):
     if real_purchace_price is None or advertised_value is None:
         return None
@@ -69,16 +80,23 @@ def calculate_profit(
         return str(value.quantize(Decimal("0.01")))
 
     irc = d(irc)
-    sale = d(advertised_value)
+    sale = d(advertised_value) if not final_sale_value else d(final_sale_value)
     commission = sale * d(commission_percentage) / 100 * (1 + d(commission_vat_percentage) / 100)
-    work_costs = d(calculate_work_costs(works))
-    investment = d(total_invested) + work_costs
+    taxes_and_fees = d(imt) + d(stamp_tax) + d(registry_costs)
+    construction_work_costs = d(calculate_work_costs(construction_works))
+    investment = taxes_and_fees + d(other_costs_total)  + construction_work_costs + d(real_purchace_price)
     margin = (sale - investment - commission) * (100-irc)/100
+    investors_percentage = d(passive_investors_percentage)
+    investors_margin = margin * passive_investors_percentage / 100
+    owner_margin = margin - investors_margin 
 
     return{
-        "margin": q(margin),
-        "work_costs": q(work_costs),
-        "investment": q(investment)
+        "work_costs": q(construction_work_costs),
+        "total_investment": q(investment),
+        "total_margin": q(margin),
+        "passive_investors_percentage": q(investors_percentage),
+        "passive_investors_margin": q(investors_margin),
+        "owner_margin": q(owner_margin)
     }
 
 # --------------------------------------------------------------------------- #
@@ -216,13 +234,12 @@ class OperationListItemSchema(Schema):
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
 
     real_purchase_price = _money()
-    total_investment = _money()
     advertised_price = _money(allow_none=True)
 
     #return days at phase
     days_in_phase = fields.Method("get_days_since_phase_entered")
 
-    financials = fields.Method("get_finacials")
+    financials = fields.Method("get_financials")
 
     def get_days_since_phase_entered(self, obj):
         if obj.phase_entered_at is None:
@@ -230,14 +247,21 @@ class OperationListItemSchema(Schema):
 
         return (datetime.now(timezone.utc) - obj.phase_entered_at).days
 
-    def get_finacials(self, obj: Operation):
-        return calculate_profit(obj.construction_works, 
-                                obj.opportunity.irc, 
-                                obj.opportunity.commission_percentage,
-                                obj.opportunity.commission_vat_percentage,
-                                obj.total_investment,
-                                obj.advertised_price,
-                                obj.real_purchase_price )
+    def get_financials(self, obj: Operation):
+        return calculate_profit(
+            real_purchace_price=obj.real_purchase_price,
+            imt=obj.imt,
+            stamp_tax=obj.stamp_tax,
+            registry_costs=obj.registry_costs,
+            other_costs_total=sum((Decimal(str(c.cost)) for c in obj.other_costs), Decimal("0")),
+            construction_works=obj.construction_works,
+            advertised_value=obj.advertised_price,
+            final_sale_value=obj.final_sale_price,
+            irc=obj.irc,
+            commission_percentage=obj.commission_percentage,
+            commission_vat_percentage=obj.commission_vat_percentage,
+            passive_investors_percentage=sum((Decimal(str(i.profit_division)) for i in obj.investments), Decimal("0")),
+        )
     
 
 class OperationSummarySchema(Schema):
@@ -251,22 +275,63 @@ class OperationSummarySchema(Schema):
     property = fields.Nested(PropertyResponseSchema(only=PROPERTY_SUMMARY_FIELDS))
 
     real_purchase_price = _money()
-    total_investment = _money()
     advertised_price = _money(allow_none=True)
     final_sale_price = _money(allow_none=True)
     sale_deed_date = fields.Date(allow_none=True)
     buyer_contact = fields.Nested(ContactResponseSchema(only=("id", "name")))
 
-    financials = fields.Method("get_finacials")
+    financials = fields.Method("get_financials")
 
-    def get_finacials(self, obj: Operation):
-        return calculate_profit(obj.construction_works, 
-                                obj.opportunity.irc, 
-                                obj.opportunity.commission_percentage,
-                                obj.opportunity.commission_vat_percentage,
-                                obj.total_investment,
-                                obj.advertised_price,
-                                obj.real_purchase_price )
+    def get_financials(self, obj: Operation):
+        return calculate_profit(
+            real_purchace_price=obj.real_purchase_price,
+            imt=obj.imt,
+            stamp_tax=obj.stamp_tax,
+            registry_costs=obj.registry_costs,
+            other_costs_total=sum((Decimal(str(c.cost)) for c in obj.other_costs), Decimal("0")),
+            construction_works=obj.construction_works,
+            advertised_value=obj.advertised_price,
+            final_sale_value=obj.final_sale_price,
+            irc=obj.irc,
+            commission_percentage=obj.commission_percentage,
+            commission_vat_percentage=obj.commission_vat_percentage,
+            passive_investors_percentage=sum((Decimal(str(i.profit_division)) for i in obj.investments), Decimal("0")),
+        )
+
+
+class OperationFinanceSchema(BaseSchema):
+    id = fields.Integer()
+
+    real_purchase_price = _money()
+    advertised_price = _money(allow_none=True)
+    final_sale_price = _money(allow_none=True)
+    sale_deed_date = fields.Date(allow_none=True)
+
+    imt = _money(allow_none=True, load_default=0)
+    stamp_tax = _money(allow_none=True, load_default=0)
+    registry_costs = _money(allow_none=True, load_default=0)
+    irc = fields.Integer(allow_none=True, load_default=0)
+    commission_percentage = _percentage(allow_none=True, load_default=0)
+    commission_vat_percentage = _percentage(allow_none=True, load_default=0)
+    other_costs = fields.Nested(AcquisitionCostSchema, many=True)
+
+    finacials = fields.Method("get_financials")
+
+    def get_financials(self, obj: Operation):
+        return calculate_profit(
+            real_purchace_price=obj.real_purchase_price,
+            imt=obj.imt,
+            stamp_tax=obj.stamp_tax,
+            registry_costs=obj.registry_costs,
+            other_costs_total=sum((Decimal(str(c.cost)) for c in obj.other_costs), Decimal("0")),
+            construction_works=obj.construction_works,
+            advertised_value=obj.advertised_price,
+            final_sale_value=obj.final_sale_price,
+            irc=obj.irc,
+            commission_percentage=obj.commission_percentage,
+            commission_vat_percentage=obj.commission_vat_percentage,
+            passive_investors_percentage=sum((Decimal(str(i.profit_division)) for i in obj.investments), Decimal("0")),
+        )
 
 
 class ShortOperationResponse(Schema):
