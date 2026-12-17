@@ -647,7 +647,7 @@ class Operation(Base):
     __tablename__ = "operation"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(512), nullable=False)
+    code: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     real_purchase_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     total_investment: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     advertised_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))

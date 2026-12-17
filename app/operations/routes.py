@@ -11,7 +11,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from ..extensions import db
-from ..models import Contact, ConstructionWork, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment
+from ..models import Contact, ConstructionWork, ActivityLog, Phase, Property, PhaseHistory, Zone, Operation, Investment, Opportunity
 from ..security import owner_required
 from ..configs.routes import _is_owner
 from ..schemas.opportunity_schema import ActivitySchema, PhaseHistoryItemSchema
@@ -20,7 +20,11 @@ from ..schemas.investors_schema import InvestmentResponseSchema, InvestorRespons
 from ..schemas.operations_schema import (
     OperationListQuerySchema,
     OperationListItemSchema,
-    OperationSummarySchema
+    OperationSummarySchema,
+    OperationCreateSchema,
+    OperationPrefillSchema,
+    OperationPhaseChangeSchema,
+    OperationUpdateSchema,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,6 +43,11 @@ operation_activity_schema = ActivitySchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
 operation_work_response_schema = ConstructionWorkResponseSchema(only=WORK_SUMMARY_FIELDS)
 operation_investment_response_schema = InvestmentResponseSchema(only=INVESTMENT_SUMMARY_FIELDS)
+operation_create_schema = OperationCreateSchema()
+operation_prefill_schema = OperationPrefillSchema()
+operation_phase_change_schema = OperationPhaseChangeSchema()
+operation_update_schema = OperationUpdateSchema()
+
 
 
 #Activity names for logs
@@ -111,6 +120,28 @@ def log_activity(operation: Operation, type_: int, phase_name: str=None, time: d
     else:
         description = ACTIVITY_NAME[type_]
     operation.activity_log.append(ActivityLog(type=description, created_at=now))
+
+
+def _contact_exists(contact_id: int) -> bool:
+    contact = db.session.get(Contact, contact_id)
+    return contact is not None and contact.deleted_at is None
+
+
+def _default_total_investment(purchase_price, opportunity: Opportunity):
+    """Purchase price plus acquisition costs. Works are added in calculate_profit."""
+    costs = [opportunity.imt, opportunity.stamp_tax, opportunity.registry_costs]
+    costs += [c.cost for c in opportunity.other_costs]
+    return sum((_to_money(c) for c in costs if c is not None), _to_money(purchase_price))
+
+
+def _next_operation_code():
+    prefix = f"OP-{datetime.now(timezone.utc).year}-"
+    codes = db.session.execute(
+        db.select(Operation.code).where(Operation.code.like(f"{prefix}%"))
+    ).scalars()
+    numbers = [int(c.removeprefix(prefix)) for c in codes if c.removeprefix(prefix).isdigit()]
+    return f"{prefix}{max(numbers, default=0) + 1:03d}"
+
 
 
 #========================================
@@ -446,7 +477,108 @@ def create_operation():
     HTTP Status:
         201 Created: Operation successfully created.
     """
-    return
+    try:
+        data = operation_create_schema.load(request.get_json(silent=True) or {})
+    except ValidationError as error:
+        return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        opportunity = db.session.get(Opportunity, data["opportunity_id"])
+        if opportunity is None or opportunity.deleted_at is not None:
+            return _fail({"opportunity_id": ["Opportunity not found"]}, HTTPStatus.BAD_REQUEST)
+
+        # lock the property row: serialises concurrent creations
+        prop = db.session.execute(
+            db.select(Property)
+            .where(Property.id == opportunity.property_id, Property.deleted_at.is_(None))
+            .with_for_update()
+        ).scalar_one_or_none()
+        if prop is None:
+            return _fail({"opportunity_id": ["Property not found"]}, HTTPStatus.BAD_REQUEST)
+
+        # includes soft-deleted operations: opportunity_id is unique
+        existing = db.session.execute(
+            db.select(Operation.id).where(Operation.opportunity_id == opportunity.id)
+        ).first()
+        if existing:
+            return _fail({"opportunity_id": ["Opportunity already has an operation"]}, HTTPStatus.CONFLICT)
+
+        if not _contact_exists(data["buyer_contact_id"]):
+            return _fail({"buyer_contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+
+        phase = db.session.get(Phase, INITIAL_PHASE_ID)
+        if phase is None:
+            logger.error("Initial operation phase %s is missing", INITIAL_PHASE_ID)
+            return _fail({"server": ["Internal server error"]}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+        code = data.pop("code")
+        if db.session.execute(db.select(Operation.id).where(Operation.code == code)).first():
+            return _fail({"code": ["Code already in use"]}, HTTPStatus.CONFLICT)
+
+        if data.get("total_investment") is None:
+            data["total_investment"] = _default_total_investment(data["real_purchase_price"], opportunity)
+
+        operation = Operation(**data, code=code, property_id=prop.id)
+        db.session.add(operation)
+        enter_phase(operation, phase)
+        db.session.commit()
+
+        return jsonify(operation_summary_schema.dump(operation)), HTTPStatus.CREATED
+
+    except IntegrityError:
+        return _fail({"operation": ["Conflicts with existing data"]}, HTTPStatus.CONFLICT)
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to create operation")
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@operations_bp.get("/prefill/<int:opportunity_id>")
+@owner_required
+def get_operation_prefill(opportunity_id):
+    """
+    Retrieves the default values for the new operation form, based on
+    the selected opportunity. Nothing is saved.
+
+    Authentication:
+        Requires owner privileges.
+
+    Path Parameters:
+        opportunity_id (int): ID of the selected opportunity.
+
+    Returns:
+        OperationPrefillSchema: Suggested values for the form.
+
+    Raises:
+        404 Not Found: Opportunity does not exist.
+        409 Conflict: Opportunity already has an operation.
+        500 Internal Server Error: Failed to load the values.
+
+    HTTP Status:
+        200 OK: Values successfully retrieved.
+    """
+    try:
+        opportunity = db.session.get(Opportunity, opportunity_id)
+        if opportunity is None or opportunity.deleted_at is not None:
+            return jsonify({"errors": {"opportunity_id": ["Opportunity not found"]}}), HTTPStatus.NOT_FOUND
+
+        if opportunity.operation is not None:
+            return jsonify({"errors": {"opportunity_id": ["Opportunity already has an operation"]}}), HTTPStatus.CONFLICT
+
+        price = opportunity.purchase_price
+        data = {
+            "opportunity_id": opportunity.id,
+            "code": _next_operation_code(),
+            "real_purchase_price": price,
+            "advertised_price": opportunity.expected_sale_price,
+            "total_investment": None if price is None else _default_total_investment(price, opportunity),
+        }
+
+        return jsonify(operation_prefill_schema.dump(data)), HTTPStatus.OK
+
+    except Exception:
+        logger.exception("Failed to prefill operation from opportunity %s", opportunity_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 @operations_bp.patch("/<int:operation_id>/phase")
@@ -482,7 +614,47 @@ def change_operation_phase(operation_id: int):
     HTTP Status:
         200 OK: Phase successfully changed.
     """
-    return
+    operation = db.session.scalars(
+        db.select(Operation)
+        .where(
+            Operation.id == operation_id,
+            Operation.deleted_at.is_(None),
+        )
+        .with_for_update()
+    ).one_or_none()
+    if operation is None:
+        return _fail({"id": ["Operation not found"]}, HTTPStatus.NOT_FOUND)
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _fail({"body": ["Request body must be a JSON object"]}, HTTPStatus.BAD_REQUEST)
+
+    try:
+        data = operation_phase_change_schema.load(payload)
+    except ValidationError as err:
+        return _fail(err.messages, HTTPStatus.BAD_REQUEST)
+
+    phase = db.session.get(Phase, data["phase_id"])
+    if phase is None or phase.position > PIPELINE_LAST_POSITION:
+        return _fail({"phase_id": ["Phase not found"]}, HTTPStatus.BAD_REQUEST)
+
+    if operation.phase_id == phase.id:
+        return _fail({"phase_id": ["Operation is already in this phase"]}, HTTPStatus.CONFLICT)
+    elif operation.phase_id > phase.id:
+        return _fail({"phase_id": ["Can't move operation phase backwards"]}, HTTPStatus.CONFLICT)
+    elif phase.id - operation.phase_id > 1:
+        return _fail({"phase_id": ["Can't move operation more than one phase at a time"]}, HTTPStatus.CONFLICT)
+
+    enter_phase(operation, phase, data["note"])
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to change phase of operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
+
+    return jsonify(operation_summary_schema.dump(operation)), HTTPStatus.OK
 
 
 @operations_bp.patch("/<int:operation_id>")
@@ -515,7 +687,35 @@ def update_operation_details(operation_id):
     HTTP Status:
         200 OK: Financial details successfully updated.
     """
-    return
+    try:
+        data = operation_update_schema.load(request.get_json(silent=True) or {})
+    except ValidationError as error:
+        return jsonify({"errors": error.messages}), HTTPStatus.BAD_REQUEST
+
+    try:
+        operation = db.session.execute(
+            db.select(Operation)
+            .where(Operation.id == operation_id, Operation.deleted_at.is_(None))
+            .with_for_update()
+        ).scalar_one_or_none()
+        if operation is None:
+            return _fail({"id": ["Operation not found"]}, HTTPStatus.NOT_FOUND)
+
+        if "buyer_contact_id" in data and not _contact_exists(data["buyer_contact_id"]):
+            return _fail({"buyer_contact_id": ["Contact not found"]}, HTTPStatus.BAD_REQUEST)
+
+        for field, value in data.items():
+            setattr(operation, field, value)
+
+        log_activity(operation, 1)
+        db.session.commit()
+
+        return jsonify({"success": True, "data": operation_summary_schema.dump(operation)}), HTTPStatus.OK
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed to update operation %s", operation_id)
+        return jsonify({"errors": {"server": ["Internal server error"]}}), HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 ########################
