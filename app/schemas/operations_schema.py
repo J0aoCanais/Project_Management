@@ -104,9 +104,8 @@ def calculate_profit(
 # --------------------------------------------------------------------------- #
 
 class _OperationFields:
-
+    """Operation fields commun to create and update"""
     real_purchase_price = _money(allow_none=False, validate=POSITIVE_MONEY)
-    #total_investment = _money(allow_none=False, validate=POSITIVE_MONEY)
     advertised_price = _money(allow_none=True, validate=POSITIVE_MONEY)
     final_sale_price = _money(allow_none=True, validate=POSITIVE_MONEY)
 
@@ -186,7 +185,6 @@ class OperationPrefillSchema(Schema):
     code = fields.String()
     real_purchase_price = _money(allow_none=True)
     advertised_price = _money(allow_none=True)
-    #total_investment = _money(allow_none=True)
 
 
 class OperationPhaseChangeSchema(BaseSchema):
@@ -211,9 +209,9 @@ class OperationUpdateSchema(_OperationFields, BaseSchema):
         Accepts the fields defined in _OperationFields. At least one
         field must be provided.
         """
-    imt = _money(allow_none=True)
-    stamp_tax = _money(allow_none=True)
-    registry_costs = _money(allow_none=True)
+    imt = _money(allow_none=True, validate=POSITIVE_MONEY)
+    stamp_tax = _money(allow_none=True, validate=POSITIVE_MONEY)
+    registry_costs = _money(allow_none=True, validate=POSITIVE_MONEY)
     irc = fields.Integer(allow_none=True, validate=validate.Range(min=0, max=100))
     commission_percentage = _percentage(allow_none=True)
     commission_vat_percentage = _percentage(allow_none=True)
