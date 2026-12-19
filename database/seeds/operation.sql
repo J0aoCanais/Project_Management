@@ -14,7 +14,7 @@ INSERT INTO operation (
     final_sale_price,
     sale_deed_date,
     phase_id,
-    contact_id,
+    buyer_contact_id,
     opportunity_id,
     property_id
 ) VALUES

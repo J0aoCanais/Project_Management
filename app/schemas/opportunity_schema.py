@@ -177,9 +177,10 @@ def compute_financials(
 # --------------------------------------------------------------------------- #
 
 
-class OpportunityActivitySchema(Schema):
+class ActivitySchema(Schema):
     """
-    Schema representing an activity associated with an opportunity.
+    Schema representing an activity associated with an opportunity or
+    operation.
 
     Attributes:
         id (int): Unique identifier of the activity.
