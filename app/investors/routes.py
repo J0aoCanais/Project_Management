@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from http import HTTPStatus
 
 from flask import Blueprint, jsonify, request
@@ -8,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
 from ..extensions import db
-from ..models import Contact, InvestorProfile, Role, Zone
+from ..models import Contact, InvestorProfile, Investment, Operation, Role, Zone
 from ..security import owner_required
 from ..schemas.investors_schema import (
     InvestorCreateSchema,
@@ -17,6 +18,7 @@ from ..schemas.investors_schema import (
     InvestorResponseSchema,
     InvestorSearchSchema,
     InvestorUpdateSchema,
+    InvestmentCreateSchema,
     InvestmentResponseSchema,
     check_amounts,
 )
@@ -29,6 +31,7 @@ investor_list_schema = InvestorListSchema()
 investor_response_schema = InvestorResponseSchema()
 investor_detail_schema = InvestorDetailSchema()
 investment_response_schema = InvestmentResponseSchema()
+investment_create_schema = InvestmentCreateSchema()
 
 investors_bp = Blueprint("investors", __name__)
 
@@ -201,10 +204,110 @@ def update_investor(investor_id):
 @investors_bp.route("/<int:investor_id>/investments", methods=["POST"])
 @owner_required
 def add_investment(investor_id):
-    return (
-        jsonify({"errors": {"server": ["Not implemented yet (INV-02)."]}}),
-        HTTPStatus.NOT_IMPLEMENTED,
-    )
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return (
+            jsonify({"errors": {"body": ["Request body must be valid JSON"]}}),
+            HTTPStatus.BAD_REQUEST,
+        )
+
+    investor, error = _get_investor_or_404(investor_id)
+    if error:
+        return error
+
+    try:
+        data = investment_create_schema.load(payload)
+
+        operation = db.session.get(Operation, data["operation_id"])
+        if operation is None:
+            return (
+                jsonify({"errors": {"operation_id": ["Operation not found."]}}),
+                HTTPStatus.BAD_REQUEST,
+            )
+
+        duplicate = db.session.scalar(
+            db.select(Investment.id).where(
+                Investment.investor_id == investor.id,
+                Investment.operation_id == operation.id,
+            )
+        )
+        if duplicate is not None:
+            return (
+                jsonify(
+                    {
+                        "errors": {
+                            "operation_id": [
+                                "This investor is already associated with this operation."
+                            ]
+                        }
+                    }
+                ),
+                HTTPStatus.CONFLICT,
+            )
+
+        if investor.available_capital is not None:
+            already_committed = db.session.scalar(
+                db.select(
+                    func.coalesce(func.sum(Investment.committed_value), Decimal("0"))
+                ).where(Investment.investor_id == investor.id)
+            )
+            already_committed = Decimal(str(already_committed or 0))
+            new_committed = Decimal(data["committed_value"])
+            available_capital = Decimal(str(investor.available_capital))
+
+            if already_committed + new_committed > available_capital:
+                return (
+                    jsonify(
+                        {
+                            "errors": {
+                                "committed_value": [
+                                    "Committed value exceeds the investor's available capital."
+                                ]
+                            }
+                        }
+                    ),
+                    HTTPStatus.BAD_REQUEST,
+                )
+
+        investment = Investment(
+            investor_id=investor.id,
+            operation_id=operation.id,
+            committed_value=data["committed_value"],
+            profit_division=data["profit_division"],
+            participation_percentage=data["participation_percentage"],
+            return_type=data["return_type"],
+            return_rate=data["return_rate"],
+            agreement_date=data["agreement_date"],
+        )
+
+        db.session.add(investment)
+        db.session.commit()
+
+        return jsonify(investor_detail_schema.dump(investor)), HTTPStatus.CREATED
+
+    except ValidationError as err:
+        db.session.rollback()
+        return jsonify({"errors": err.messages}), HTTPStatus.BAD_REQUEST
+    except IntegrityError:
+        db.session.rollback()
+        return (
+            jsonify(
+                {
+                    "errors": {
+                        "operation_id": [
+                            "This investor is already associated with this operation."
+                        ]
+                    }
+                }
+            ),
+            HTTPStatus.CONFLICT,
+        )
+    except Exception:
+        db.session.rollback()
+        return (
+            jsonify({"errors": {"server": ["Internal server error"]}}),
+            HTTPStatus.INTERNAL_SERVER_ERROR,
+        )
 
 
 @investors_bp.route("/", methods=["GET"])

@@ -10,13 +10,15 @@ from marshmallow import (
     validates_schema,
 )
 
-from .base_schema import BaseSchema
+from .base_schema import BaseSchema, MAX_MONEY
 from .contacts_schema import ContactResponseSchema
 from .zones_schema import ZoneResponseSchema
 
 INVESTOR_TYPES = ("Particular", "Empresa")
 RISK_PROFILES = ("Conservador", "Moderado", "Agressivo")
 RELATION_STATUSES = ("Por contactar", "Inativo", "Qualificado", "Ativo")
+
+RETURN_TYPES = ("Juro fixo", "Participação nos lucros")
 
 _STATUS_ALIASES = {"prospeto": "Por contactar"}
 
@@ -188,6 +190,48 @@ class InvestmentResponseSchema(BaseSchema):
     profit_division = fields.Integer()
     investor_id = fields.Integer()
     operation = fields.Nested(OperationSummarySchema)
+
+
+class InvestmentCreateSchema(BaseSchema):
+    operation_id = fields.Integer(
+        required=True,
+        validate=validate.Range(min=1),
+    )
+
+    committed_value = _money(
+        required=True,
+        validate=validate.Range(
+            min=Decimal("0"),
+            max=MAX_MONEY,
+            min_inclusive=False,
+        ),
+    )
+
+    profit_division = fields.Integer(
+        load_default=0,
+        validate=validate.Range(min=0, max=100),
+    )
+
+    participation_percentage = _money(
+        required=True,
+        validate=validate.Range(
+            min=Decimal("0"),
+            max=Decimal("100.00"),
+            min_inclusive=False,
+        ),
+    )
+
+    return_type = fields.String(
+        required=True,
+        validate=validate.OneOf(RETURN_TYPES),
+    )
+
+    return_rate = _money(
+        required=True,
+        validate=validate.Range(min=Decimal("0"), max=Decimal("100.00")),
+    )
+
+    agreement_date = fields.Date(required=True)
 
 
 class InvestorResponseSchema(BaseSchema):
