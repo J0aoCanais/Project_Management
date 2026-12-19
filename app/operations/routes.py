@@ -55,6 +55,9 @@ operation_update_schema = OperationUpdateSchema()
 #Activity names for logs
 ACTIVITY_NAME = ["Fase alterada para %s","Análise financeira atualizada","Documentos atualizados"]
 
+# An opportunity that hasn't been approved cannot be converted into an operation
+APPROVED_OPPO_ID = 8
+
 # Every operation starts here. Phases are lookup data: seed this row in a
 # migration so the id is guaranteed in every environment (dev, test, prod).
 INITIAL_PHASE_ID = 9
@@ -553,7 +556,9 @@ def create_operation():
         opportunity = db.session.get(Opportunity, data["opportunity_id"], with_for_update=True)
         if opportunity is None or opportunity.deleted_at is not None:
             return _fail({"opportunity_id": ["Opportunity not found"]}, HTTPStatus.BAD_REQUEST)
-
+        if opportunity.phase_id != APPROVED_OPPO_ID:
+            return _fail({"opportunity_id": ["Opportunity not approved"]}, HTTPStatus.BAD_REQUEST)
+        
         # lock the property row: serialises concurrent creations
         prop = db.session.execute(
             db.select(Property)
