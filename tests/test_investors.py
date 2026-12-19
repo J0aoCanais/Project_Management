@@ -1,10 +1,8 @@
 # INVESTORS
-"""Tests for /api/investors (INV-01 — investor profile).
+"""Tests for /api/investors (INV-01 + INV-02).
 
-These tests are the specification for the INV-01 backend. They will fail until
-`app/schemas/investors_schema.py` and the route bodies in
-`app/investors/routes.py` are implemented. That is intentional: run them while
-you implement and keep going until they are green.
+INV-01 covers the investor profile. INV-02 covers associating an investor with
+an operation (creating an investment/participation).
 
 What is covered:
     * authentication / authorisation
@@ -15,7 +13,9 @@ What is covered:
     * get detail
     * partial update, including nested contact fields and zone replacement
     * soft delete of both the profile and its contact
-    * the read-only investments and documents endpoints
+    * listing investments (read)
+    * creating an investment (INV-02)
+    * the documents placeholder endpoint
 
 The contract used here is documented in docs/api/investors.md.
 """
@@ -23,9 +23,10 @@ The contract used here is documented in docs/api/investors.md.
 from http import HTTPStatus
 
 import pytest
+from sqlalchemy import text
 
 from app.extensions import db
-from app.models import Contact, InvestorProfile
+from app.models import Contact, InvestorProfile, Investment, Operation
 
 BASE = "/api/investors"
 CONTACTS = "/api/contacts"
@@ -85,6 +86,7 @@ def has_investor_role(contact_json):
     ("get", f"{BASE}/1/investments"),
     ("get", f"{BASE}/1/documents"),
     ("post", f"{BASE}/add"),
+    ("post", f"{BASE}/1/investments"),
     ("patch", f"{BASE}/1"),
     ("delete", f"{BASE}/1"),
 ])
@@ -99,6 +101,7 @@ def test_anonymous_is_blocked(anon_client, method, path):
     ("get", f"{BASE}/1/investments"),
     ("get", f"{BASE}/1/documents"),
     ("post", f"{BASE}/add"),
+    ("post", f"{BASE}/1/investments"),
     ("patch", f"{BASE}/1"),
     ("delete", f"{BASE}/1"),
 ])
@@ -644,3 +647,392 @@ def test_get_documents_returns_empty_placeholder(client):
 
     assert res.status_code == HTTPStatus.OK
     assert res.json == {"success": True, "data": []}
+
+
+# --------------------------------------------------------------------------- #
+# INV-02 — Investment (participation in an operation)
+# --------------------------------------------------------------------------- #
+
+def _property_body(**overrides):
+    body = {
+        "zone_id": 1,
+        "property_type": "Residential",
+        "sale_motive": "Investment",
+        "contact_owns": False,
+        "lead_id": 900,
+        "address": "Rua Augusta, 100, Lisboa",
+        "typology": "T2",
+        "area_m2": "85.50",
+        "asking_price": "100.00",
+        "vvr": "200.00",
+        "profit": "100.00",
+        "max_proposal": "100.00",
+        "first_proposal": "90.00",
+        "visit_date": "2026-11-10",
+        "source_url": "https://www.example.com/property/123",
+    }
+    body.update(overrides)
+    return body
+
+
+@pytest.fixture
+def load_operation_data(app):
+    """Seed contacts/leads needed to create a property/opportunity/operation."""
+    with app.app_context():
+        for seed in ("contacts.sql", "lead_sources.sql", "leads.sql"):
+            with open(f"database/seeds/{seed}") as file:
+                db.session.execute(text(file.read()))
+        db.session.commit()
+
+
+def _create_operation(client, app, *, code="OP-TEST-1", lead_id=900, address="Rua Augusta, 100, Lisboa"):
+    """Create an Operation row and return its id.
+
+    There is no /api/operations endpoint yet, so tests create the row directly
+    (same pattern used by tests/test_works.py).
+    """
+    prop_response = client.post(
+        "/api/properties/add",
+        json=_property_body(lead_id=lead_id, address=address),
+    )
+    assert prop_response.status_code == HTTPStatus.CREATED, prop_response.get_json()
+
+    opportunity_response = client.post("/api/opportunities/", json={"lead_id": lead_id})
+    assert opportunity_response.status_code == HTTPStatus.CREATED, opportunity_response.get_json()
+
+    with app.app_context():
+        opportunity = opportunity_response.get_json()
+        created = Operation(
+            code=code,
+            real_purchase_price="100.00",
+            total_investment="100.00",
+            phase_id=1,
+            contact_id=opportunity["contact"]["id"],
+            opportunity_id=opportunity["id"],
+            property_id=opportunity["property"]["id"],
+        )
+        db.session.add(created)
+        db.session.commit()
+        return created.id
+
+
+@pytest.fixture
+def operation(client, app, load_operation_data):
+    return _create_operation(client, app, code="OP-TEST-1", lead_id=900)
+
+
+def _investment_body(operation, **overrides):
+    body = {
+        "operation_id": operation,
+        "committed_value": "150000.00",
+        "profit_division": 20,
+        "participation_percentage": "25.00",
+        "return_type": "Juro fixo",
+        "return_rate": "8.00",
+        "agreement_date": "2026-11-08",
+    }
+    body.update(overrides)
+    return body
+
+
+def test_create_investment_happy_path(client, operation):
+    investor = make_investor(client)
+
+    res = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(operation),
+    )
+
+    assert res.status_code == HTTPStatus.CREATED
+    body = res.json
+
+    # The endpoint returns the full investor detail (same shape as INV-01
+    # create/update) so the frontend can refresh its cache in one response.
+    assert body["id"] == investor["id"]
+    assert body["committed_capital"] == "150000.00"
+    assert len(body["investments"]) == 1
+
+    inv = body["investments"][0]
+    assert inv["committed_value"] == "150000.00"
+    assert inv["participation_percentage"] == "25.00"
+    assert inv["profit_division"] == 20
+    assert inv["return_type"] == "Juro fixo"
+    assert inv["return_rate"] == "8.00"
+    assert inv["agreement_date"] == "2026-11-08"
+    assert inv["investor_id"] == investor["id"]
+    assert inv["operation"]["id"] == operation
+    assert inv["operation"]["code"] == "OP-TEST-1"
+
+    # The investment is also visible through the read endpoint.
+    listed = client.get(f"{BASE}/{investor['id']}/investments")
+    assert listed.status_code == HTTPStatus.OK
+    assert len(listed.json) == 1
+    assert listed.json[0]["id"] == inv["id"]
+
+
+def test_create_investment_updates_committed_capital(client, app, load_operation_data):
+    investor = make_investor(client, available_capital="300000.00")
+    op1 = _create_operation(client, app, code="OP-TEST-A", lead_id=900)
+    op2 = _create_operation(
+        client,
+        app,
+        code="OP-TEST-B",
+        lead_id=901,
+        address="Rua B, 2, Lisboa",
+    )
+
+    res1 = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(op1, committed_value="100000.00"),
+    )
+    assert res1.status_code == HTTPStatus.CREATED
+    assert res1.json["committed_capital"] == "100000.00"
+
+    res2 = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(op2, committed_value="50000.00"),
+    )
+    assert res2.status_code == HTTPStatus.CREATED
+    assert res2.json["committed_capital"] == "150000.00"
+    assert len(res2.json["investments"]) == 2
+
+
+def test_create_investment_accepts_new_commitment_equal_to_available_capital(client, operation):
+    investor = make_investor(client, available_capital="150000.00")
+
+    res = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(operation, committed_value="150000.00"),
+    )
+    assert res.status_code == HTTPStatus.CREATED
+    assert res.json["committed_capital"] == "150000.00"
+
+
+def test_create_investment_rejects_commitment_above_available_capital(client, operation):
+    investor = make_investor(
+        client,
+        available_capital="100000.00",
+        max_amount="100000.00",
+    )
+
+    res = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(operation, committed_value="100000.01"),
+    )
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "committed_value" in res.json["errors"]
+
+    # Nothing was stored.
+    with client.application.app_context():
+        stored = db.session.scalars(
+            db.select(Investment).where(Investment.investor_id == investor["id"])
+        ).all()
+        assert stored == []
+
+
+def test_create_investment_rejects_commitment_above_remaining_capital(client, app, load_operation_data):
+    investor = make_investor(client, available_capital="200000.00")
+    op1 = _create_operation(client, app, code="OP-TEST-A", lead_id=900)
+    op2 = _create_operation(
+        client,
+        app,
+        code="OP-TEST-B",
+        lead_id=901,
+        address="Rua B, 2, Lisboa",
+    )
+
+    first_inv = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(op1, committed_value="150000.00"),
+    )
+    assert first_inv.status_code == HTTPStatus.CREATED
+
+    # 150000 already committed, only 50000 remains from 200000 available.
+    second_inv = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        json=_investment_body(op2, committed_value="50000.01"),
+    )
+    assert second_inv.status_code == HTTPStatus.BAD_REQUEST
+    assert "committed_value" in second_inv.json["errors"]
+
+    with client.application.app_context():
+        stored = db.session.scalars(
+            db.select(Investment).where(Investment.investor_id == investor["id"])
+        ).all()
+        assert len(stored) == 1
+
+
+def test_create_investment_duplicate_same_operation_is_409(client, operation):
+    investor = make_investor(client)
+    body = _investment_body(operation)
+
+    first = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert first.status_code == HTTPStatus.CREATED
+
+    second = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert second.status_code == HTTPStatus.CONFLICT
+    assert "operation_id" in second.json["errors"]
+
+    # Only one investment was stored.
+    with client.application.app_context():
+        stored = db.session.scalars(
+            db.select(Investment).where(
+                Investment.investor_id == investor["id"],
+                Investment.operation_id == operation,
+            )
+        ).all()
+        assert len(stored) == 1
+
+
+def test_create_investment_same_investor_different_operations_allowed(client, app, load_operation_data):
+    investor = make_investor(client, available_capital="400000.00")
+    op1 = _create_operation(client, app, code="OP-TEST-A", lead_id=900)
+    op2 = _create_operation(
+        client,
+        app,
+        code="OP-TEST-B",
+        lead_id=901,
+        address="Rua B, 2, Lisboa",
+    )
+
+    res1 = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(op1))
+    res2 = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(op2))
+    assert res1.status_code == HTTPStatus.CREATED
+    assert res2.status_code == HTTPStatus.CREATED
+
+
+def test_create_investment_different_investors_same_operation_allowed(client, operation):
+    inv1 = make_investor(client)
+    inv2 = make_investor(client)
+
+    res1 = client.post(f"{BASE}/{inv1['id']}/investments", json=_investment_body(operation))
+    res2 = client.post(f"{BASE}/{inv2['id']}/investments", json=_investment_body(operation))
+
+    assert res1.status_code == HTTPStatus.CREATED
+    assert res2.status_code == HTTPStatus.CREATED
+
+
+def test_create_investment_missing_investor_is_404(client, operation):
+    res = client.post(f"{BASE}/999999/investments", json=_investment_body(operation))
+    assert res.status_code == HTTPStatus.NOT_FOUND
+    assert "id" in res.json["errors"]
+
+
+def test_create_investment_deleted_investor_is_404(client, operation):
+    investor = make_investor(client)
+    client.delete(f"{BASE}/{investor['id']}")
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(operation))
+    assert res.status_code == HTTPStatus.NOT_FOUND
+
+
+def test_create_investment_missing_operation_is_400(client):
+    investor = make_investor(client)
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(999999))
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "operation_id" in res.json["errors"]
+
+
+def test_create_investment_requires_body(client, operation):
+    investor = make_investor(client)
+    res = client.post(f"{BASE}/{investor['id']}/investments")
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "body" in res.json["errors"]
+
+
+def test_create_investment_rejects_non_json_body(client, operation):
+    investor = make_investor(client)
+    res = client.post(
+        f"{BASE}/{investor['id']}/investments",
+        data="hello",
+        content_type="text/plain",
+    )
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "body" in res.json["errors"]
+
+
+@pytest.mark.parametrize("missing", [
+    "operation_id",
+    "committed_value",
+    "participation_percentage",
+    "return_type",
+    "return_rate",
+    "agreement_date",
+])
+def test_create_investment_requires_fields(client, operation, missing):
+    investor = make_investor(client)
+    body = _investment_body(operation)
+    del body[missing]
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert missing in res.json["errors"]
+
+
+def test_create_investment_profit_division_defaults_to_zero(client, operation):
+    investor = make_investor(client)
+    body = _investment_body(operation)
+    del body["profit_division"]
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert res.status_code == HTTPStatus.CREATED
+    assert res.json["investments"][0]["profit_division"] == 0
+
+
+@pytest.mark.parametrize("field,value", [
+    ("committed_value", "0"),
+    ("committed_value", "-1"),
+    ("committed_value", "abc"),
+    ("participation_percentage", "-1"),
+    ("participation_percentage", "101"),
+    ("participation_percentage", "abc"),
+    ("profit_division", -1),
+    ("profit_division", 101),
+    ("profit_division", "abc"),
+    ("return_rate", "-1"),
+    ("return_rate", "101"),
+    ("return_rate", "abc"),
+    ("return_type", "Bitcoin"),
+    ("agreement_date", "not-a-date"),
+    ("agreement_date", "2026-99-99"),
+    ("operation_id", 0),
+    ("operation_id", -1),
+    ("operation_id", "abc"),
+])
+def test_create_investment_rejects_invalid_values(client, operation, field, value):
+    investor = make_investor(client)
+    body = _investment_body(operation, **{field: value})
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert field in res.json["errors"]
+
+
+def test_create_investment_rejects_unknown_field(client, operation):
+    investor = make_investor(client)
+    body = _investment_body(operation, unknown="nope")
+
+    res = client.post(f"{BASE}/{investor['id']}/investments", json=body)
+    assert res.status_code == HTTPStatus.BAD_REQUEST
+    assert "unknown" in res.json["errors"]
+
+
+def test_create_investment_accepts_profit_division_boundaries(client, app, load_operation_data):
+    """0 and 100 are valid; values outside are rejected (covered above)."""
+    investor = make_investor(client, available_capital="400000.00")
+    op1 = _create_operation(client, app, code="OP-TEST-A", lead_id=900)
+    op2 = _create_operation(
+        client,
+        app,
+        code="OP-TEST-B",
+        lead_id=901,
+        address="Rua B, 2, Lisboa",
+    )
+
+    res0 = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(op1, profit_division=0))
+    res100 = client.post(f"{BASE}/{investor['id']}/investments", json=_investment_body(op2, profit_division=100))
+    assert res0.status_code == HTTPStatus.CREATED
+    assert res100.status_code == HTTPStatus.CREATED
+    divisions = sorted(i["profit_division"] for i in res100.json["investments"])
+    assert divisions == [0, 100]

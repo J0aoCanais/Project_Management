@@ -1,8 +1,8 @@
-# Investors API (INV-01)
+# Investors API (INV-01 + INV-02)
 
-> **Status:** specification for the INV-01 implementation. The routes exist as
-> stubs; the schema module and route bodies are still to be written. This
-> document and `tests/test_investors.py` define the contract both must satisfy.
+> **Status:** contract for the investor profile (INV-01) and investor
+> participation in operations (INV-02). This document and
+> `tests/test_investors.py` define the contract the implementation must satisfy.
 
 Base URL (local development): `http://localhost:8000`
 All investor endpoints live under **`/api/investors`**. Requests and responses
@@ -10,10 +10,12 @@ are JSON.
 
 INV-01 is **“Perfil do investidor”**: an investor is an existing contact with a
 profile attached. The profile stores available capital, risk profile,
-preferences (zones, amounts and terms) and the relationship status. This API
-covers the profile only. Associating an investor with an operation (INV-02) is
-handled by the read-only investment endpoints at the end of this document and
-is not implemented here.
+preferences (zones, amounts and terms) and the relationship status.
+
+INV-02 is **“Participação em operações”**: an investor can be associated with an
+operation, storing the committed value, participation percentage, profit-share
+percentage, return type/rate and the agreement date. Each investor can only be
+associated once with the same operation.
 
 ---
 
@@ -323,18 +325,19 @@ Any other value is rejected with `400`. The default when omitted is `Inativo`.
 
 ---
 
-## Investments (read-only)
+## Investments (INV-02)
 
-INV-02 creates investments. INV-01 only needs to read them so the profile page
-can show the operations the investor participates in. The write endpoint
-(`POST /api/investors/<id>/investments`) is out of scope until the Operations
-backend exists.
+These endpoints let the frontend read and create an investor's participations
+in operations.
 
 ### List an investor's investments
 
 `GET /api/investors/<id>/investments`
 
 **200**: a bare JSON array (not paginated), `[]` when there are none.
+**404**: `{ "errors": { "id": ["Investor not found"] } }`
+
+**Example**
 
 ```json
 [
@@ -342,25 +345,77 @@ backend exists.
     "id": 1,
     "committed_value": "150000.00",
     "participation_percentage": "25.00",
+    "profit_division": 20,
     "return_type": "Juro fixo",
     "return_rate": "8.00",
     "agreement_date": "2026-11-08",
-    "profit_division": 50,
     "investor_id": 4,
     "operation": { "id": 3, "code": "OP-2026-003" }
   }
 ]
 ```
 
-`operation` is nested so the UI can show the code. `profit_division` is a
-`NOT NULL` integer on the model and has no counterpart in the current investor
-form; INV-02 must decide its default.
+`operation` is nested so the UI can show the operation code. `profit_division`
+is the UI's **“Partilha de lucros (%)”** field (added by the client on
+2026-12-02); it is an integer `0–100`.
 
-**404**: `{ "errors": { "id": ["Investor not found"] } }`
+### Create an investment (associate investor with an operation)
 
-> The contract above is read-only for INV-01. The investment create shape
-> (committed value, participation, return type/rate, agreement date, profit
-> division) belongs to INV-02 and will be documented with it.
+`POST /api/investors/<id>/investments`
+
+Header `Content-Type: application/json`, plus `X-CSRFToken`.
+
+Associates the investor identified by `<id>` with an existing operation.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `operation_id` | integer | **yes** | id of an existing operation. Use the operation's id (not its code) |
+| `committed_value` | decimal or string | **yes** | money, must be `> 0`. The new value plus the investor's existing committed investments must not exceed the investor's `available_capital` |
+| `profit_division` | integer | no | `0` to `100`, defaults to `0` (“Partilha de lucros (%)”) |
+| `participation_percentage` | decimal or string | **yes** | percentage, `> 0` and `<= 100` |
+| `return_type` | string | **yes** | `Juro fixo` or `Participação nos lucros` |
+| `return_rate` | decimal or string | **yes** | percentage, `0` to `100` |
+| `agreement_date` | string | **yes** | ISO date `YYYY-MM-DD` |
+
+**Example request**
+
+```json
+{
+  "operation_id": 3,
+  "committed_value": "150000.00",
+  "profit_division": 20,
+  "participation_percentage": "25.00",
+  "return_type": "Juro fixo",
+  "return_rate": "8.00",
+  "agreement_date": "2026-11-08"
+}
+```
+
+**201**: the full investor **detail** object (same shape as `GET /api/investors/<id>`),
+including the new investment in `investments` and the recomputed
+`committed_capital`. Returning the full detail lets the frontend refresh its
+cache in one response.
+
+**400**: validation errors, missing/invalid fields, unknown fields, a
+non-existent `operation_id`, a commitment above the investor's remaining
+`available_capital`, or a non-JSON body.
+**404**: investor not found / soft-deleted.
+**409**: this investor is already associated with that operation
+(`{ "errors": { "operation_id": ["This investor is already associated with this operation."] } }`).
+**500**: `{ "errors": { "server": ["Internal server error"] } }`.
+
+Notes:
+- The duplicate rule is “one investor can enter an operation only once”.
+  The team decided to enforce this in the backend only. No database unique
+  constraint is added.
+- `max_amount` from the investor profile is **not** used as a limit here.
+  The decided rule is: the sum of this investor's `committed_value` amounts,
+  including the new one, must be `<= available_capital`.
+- `agreement_date` is validated as a real ISO date (no 2000/future-year range
+  hard rule in the backend for now; the UI enforces its own range).
+- Frontend wiring note: the current fixture API uses `operationCode` and
+  `profitSharePercent`; when wiring to the real API it must send
+  `operation_id` and `profit_division` as above.
 
 ---
 
