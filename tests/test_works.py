@@ -55,9 +55,8 @@ def operation(client, app):
         created = Operation(
             code="OP-TEST-1",
             real_purchase_price="100.00",
-            total_investment="100.00",
             phase_id=1,
-            contact_id=opportunity["contact"]["id"],
+            buyer_contact_id=opportunity["contact"]["id"],
             opportunity_id=opportunity["id"],
             property_id=opportunity["property"]["id"],
         )
