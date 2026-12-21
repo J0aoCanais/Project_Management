@@ -18,7 +18,6 @@ export function notifyNotConnected(feature: string, blocked = false, page = fals
 
 /** Rotas que ainda funcionam só com dados de teste (src/temp.tsx). */
 const SIMULATED_ROUTES: [RegExp, string][] = [
-  [/^\/operacoes/, "Operações"],
   [/^\/obras/, "Obras"],
   [/^\/investidores/, "Investidores"],
   [/^\/financas/, "Finanças"],

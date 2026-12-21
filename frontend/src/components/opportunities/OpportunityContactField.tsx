@@ -6,17 +6,19 @@ interface Props {
   /** Id do contacto em texto, "" sem contacto. */
   value: string;
   onChange: (value: string) => void;
+  label?: string;
+  required?: boolean;
 }
 
 /** Contacto associado à oportunidade (`Opportunity.contact_id`), escolhido dos contactos com pesquisa. */
-function OpportunityContactField({ value, onChange }: Props) {
+function OpportunityContactField({ value, onChange, label = "Contacto (opcional)", required = false }: Props) {
   const contacts = useContacts();
   const options = (contacts.data ?? []).map((contact) => ({ value: String(contact.id), label: contact.email ? `${contact.name} · ${contact.email}` : contact.name }));
   return (
-    <FormField label="Contacto (opcional)">
+    <FormField label={required ? "Contacto comprador" : label}>
       <Select
         searchable
-        label="Contacto"
+        label={required ? "Contacto comprador" : "Contacto"}
         value={value}
         onChange={onChange}
         options={options}

@@ -2,7 +2,6 @@ import { documentTypeError, expiryDateError, filesError, photoStageError } from 
 import { ApiError } from "../client";
 import type { DocumentFilters, DocumentOwner, DocumentOwnerKind, DocumentRecord, OwnerRef, UploadDocumentsInput } from "../documentsApi";
 import { documentsFixture, investorsFixture, movementCategoriesFixture, movementsFixture, operationsFixture, opportunitiesFixture, propertiesFixture, worksFixture } from "../../temp";
-import { recordActivity as recordOperationActivity } from "./operationsStore";
 import { recordActivity } from "./opportunitiesStore";
 import { respond } from "./respond";
 
@@ -102,7 +101,6 @@ export async function addDocuments({ owner, type, expiryDate, photoStage, files 
   created.forEach((document, index) => previewUrls.set(document.id, URL.createObjectURL(files[index])));
   const text = files.length === 1 ? "Documento carregado" : `${files.length} documentos carregados`;
   if (owner.kind === "opportunity") recordActivity(owner.id, text);
-  if (owner.kind === "operation") recordOperationActivity(owner.id, text);
   return structuredClone(created.map(withOwner));
 }
 
@@ -115,5 +113,4 @@ export async function removeDocument(id: number) {
   if (index === -1) throw new ApiError(404, "Documento não encontrado");
   const [removed] = documentsFixture.splice(index, 1);
   if (removed.owner.kind === "opportunity") recordActivity(removed.owner.id, `Documento eliminado: ${removed.name}`);
-  if (removed.owner.kind === "operation") recordOperationActivity(removed.owner.id, `Documento eliminado: ${removed.name}`);
 }

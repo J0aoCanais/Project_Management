@@ -7,14 +7,26 @@ import {
   getOperation,
   getOperationOptions,
   getOperations,
+  getOperationFinance,
   moveOperationPhase,
+  saveOperationFinance,
   type NewOperation,
   type OperationCard,
   type OperationDetail,
+  type OperationFinanceValues,
 } from "../api/operationsApi";
+import type { FinanceDraft } from "./useFinanceDraft";
 
 const listKey = ["operations"] as const;
 const detailKey = (id: number) => ["operation", id] as const;
+/** Finanças de todas as operações: as obras e os investimentos mudam-nas sem saber de que operação são. */
+export const operationFinanceRootKey = ["operationFinance"] as const;
+const financeKey = (id: number) => [...operationFinanceRootKey, id] as const;
+
+/** Depois de mudar uma obra ou um investimento: o custo de obra e a % dos investidores vêm deles. */
+export function invalidateOperationFinance(client: QueryClient) {
+  return client.invalidateQueries({ queryKey: operationFinanceRootKey });
+}
 
 function storeDetail(client: QueryClient, detail: OperationDetail) {
   client.setQueryData(detailKey(detail.id), detail);
@@ -30,6 +42,23 @@ export function useOperation(id: number) {
     queryKey: detailKey(id),
     queryFn: () => getOperation(id),
     retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 3,
+  });
+}
+
+export function useOperationFinance(id: number) {
+  return useQuery({ queryKey: financeKey(id), queryFn: () => getOperationFinance(id) });
+}
+
+export function useSaveOperationFinance() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, saved, current }: { id: number; saved: FinanceDraft<OperationFinanceValues>; current: FinanceDraft<OperationFinanceValues> }) =>
+      saveOperationFinance(id, saved, current),
+    onSuccess: (finance, { id }) => {
+      // Mostra-se o que veio na resposta do PATCH; a lista e o resumo também mudam (margem, preços).
+      client.setQueryData(financeKey(id), finance);
+      return Promise.all([client.invalidateQueries({ queryKey: listKey }), client.invalidateQueries({ queryKey: detailKey(id) })]);
+    },
   });
 }
 
@@ -82,6 +111,9 @@ export function useCancelOperation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => cancelOperation(id, reason),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (_detail, { id }) => {
+      client.removeQueries({ queryKey: detailKey(id) });
+      return client.invalidateQueries({ queryKey: listKey });
+    },
   });
 }
