@@ -32,11 +32,21 @@ function goToLogin(): never {
   throw new ApiError(401, "Not authenticated");
 }
 
+/** Erros por campo. Os de um objeto dentro do pedido ficam com o caminho: `{ a: { b: ["…"] } }` → `{ "a.b": ["…"] }`. */
+function flattenErrors(errors: Record<string, unknown>, prefix = ""): Record<string, string[]> {
+  const fields: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(errors)) {
+    if (Array.isArray(value)) fields[prefix + key] = value.map(String);
+    else if (value && typeof value === "object") Object.assign(fields, flattenErrors(value as Record<string, unknown>, `${prefix}${key}.`));
+    else fields[prefix + key] = [String(value)];
+  }
+  return fields;
+}
+
 /** Mensagem de um erro do Flask: `{ error: { message } }` ou `{ errors: { campo: ["…"] } }`. */
 function errorMessage(body: unknown, fallback: string): { message: string; fields: Record<string, string[]> } {
-  const data = (body ?? {}) as { error?: { message?: string }; errors?: Record<string, string[] | string> };
-  const fields: Record<string, string[]> = {};
-  for (const [key, value] of Object.entries(data.errors ?? {})) fields[key] = Array.isArray(value) ? value.map(String) : [String(value)];
+  const data = (body ?? {}) as { error?: { message?: string }; errors?: Record<string, unknown> };
+  const fields = flattenErrors(data.errors ?? {});
   const first = Object.values(fields)[0]?.[0];
   return { message: data.error?.message ?? first ?? fallback, fields };
 }

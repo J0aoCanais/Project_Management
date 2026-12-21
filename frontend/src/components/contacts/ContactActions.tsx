@@ -17,7 +17,7 @@ function ContactActions({ contact, onDeleted }: Props) {
 
   return (
     <>
-      {/* TODO: botão "Perfil de investidor" quando os investidores usarem o backend (hoje são de exemplo e os ids não correspondem). */}
+      {/* TODO: botão "Perfil de investidor" quando o contacto trouxer o id do investidor (o perfil tem um id próprio). */}
       <Button variant="danger" onClick={() => setDeleting(true)}>
         Eliminar
       </Button>

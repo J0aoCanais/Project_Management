@@ -1,6 +1,8 @@
 import type { InvestmentInput, InvestorProfile } from "../api/investorsApi";
+import { formatExactMoney } from "./format";
+import { DUPLICATE_OPERATION, type InvestmentErrors } from "./investmentPayload";
 import { optionalTextError } from "./leadRules";
-import { MONEY, PERCENT, fitsRule } from "./opportunityRules";
+import { MONEY, PERCENT, WHOLE_PERCENT, fitsRule } from "./opportunityRules";
 import { CAEP_TERMS, INVESTOR_KINDS } from "./taxRules";
 
 // Limites do perfil de investidor e dos investimentos. Usados pelos formulários
@@ -46,7 +48,6 @@ export const emptyInvestorProfile: InvestorProfile = {
 };
 
 export type InvestorProfileErrors = Partial<Record<keyof InvestorProfile, string>>;
-export type InvestmentErrors = Partial<Record<keyof InvestmentInput, string>>;
 
 const positiveMoney = (value: number) => value > 0 && fitsRule(value, MONEY);
 
@@ -90,14 +91,26 @@ export function investmentGrossProfit(investment: Pick<InvestmentInput, "committ
   return (base * investment.returnRate) / 100;
 }
 
+interface InvestmentLimits {
+  /** Capital que o investidor ainda pode comprometer; `null` sem limite. */
+  free: number | null;
+  /** Operações em que o investidor já participa (só pode entrar uma vez em cada). */
+  takenOperationIds: number[];
+}
+
 /** Erros de um investimento novo, por campo. */
-export function investmentErrors(investment: InvestmentInput): InvestmentErrors {
+export function investmentErrors(investment: InvestmentInput, { free, takenOperationIds }: InvestmentLimits): InvestmentErrors {
   const date = investment.agreementDate;
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
   return withoutEmpty<InvestmentErrors>({
-    operationCode: investment.operationCode ? undefined : "Escolha a operação.",
-    committedValue: positiveMoney(investment.committedValue) ? undefined : "Indique o valor comprometido.",
-    profitSharePercent: fitsRule(investment.profitSharePercent, PERCENT) ? undefined : "Partilha de lucros entre 0 e 100%.",
+    operationId:
+      investment.operationId === null ? "Escolha a operação." : takenOperationIds.includes(investment.operationId) ? DUPLICATE_OPERATION : undefined,
+    committedValue: !positiveMoney(investment.committedValue)
+      ? "Indique o valor comprometido."
+      : free !== null && investment.committedValue > free
+        ? `O valor ultrapassa o capital livre do investidor (${formatExactMoney(free)}).`
+        : undefined,
+    profitSharePercent: fitsRule(investment.profitSharePercent, WHOLE_PERCENT) ? undefined : "Partilha de lucros: percentagem inteira entre 0 e 100.",
     participationPercent:
       investment.participationPercent > 0 && fitsRule(investment.participationPercent, PERCENT) ? undefined : "Indique a participação (até 100%).",
     returnType: investment.returnType ? undefined : "Escolha o tipo de retorno.",

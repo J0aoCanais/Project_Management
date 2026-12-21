@@ -1,5 +1,5 @@
 import type { InvestorProfile } from "../../api/investorsApi";
-import { INVESTOR_TEXT_LIMITS, type InvestorProfileErrors } from "../../lib/investorRules";
+import { INVESTOR_TEXT_LIMITS, emptyInvestorProfile, type InvestorProfileErrors } from "../../lib/investorRules";
 import { MONEY } from "../../lib/opportunityRules";
 import { CAEP_TERMS, INVESTOR_KINDS, IRS_RATE, taxRate, type CaepTerm, type InvestorKind } from "../../lib/taxRules";
 import { relationStatusOptions, riskProfileOptions } from "../../temp";
@@ -63,6 +63,7 @@ function InvestorProfileForm({ values, onChange, errors, showErrors }: Props) {
             onChange={(value) => set("caepTerm", value)}
             options={CAEP_TERMS.map((term) => ({ value: term, label: `${term} · IRC ${taxRate("Empresa", term)}%` }))}
           />
+          <p className="mt-1 text-[11px] text-muted">O prazo do CAEP ainda não é guardado: depois de gravar, volta a “{emptyInvestorProfile.caepTerm}”.</p>
         </div>
       ) : (
         values.investorKind === "Particular" && <p className="text-[11px] text-muted">Um particular paga IRS de {IRS_RATE}% sobre o lucro.</p>

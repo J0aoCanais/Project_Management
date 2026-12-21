@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { INVESTOR_ROLE } from "../../api/contactsApi";
 import type { InvestorDetail } from "../../api/investorsApi";
 import { useContacts } from "../../hooks/useContacts";
 import { useCreateInvestor, useUpdateInvestor } from "../../hooks/useInvestors";
 import { contactFormErrors, emptyContactForm, formToContactInput } from "../../lib/contactForm";
+import { investorErrorMessages } from "../../lib/investorErrors";
 import { emptyInvestorProfile, investorProfileErrors } from "../../lib/investorRules";
 import { entityPath } from "../../lib/links";
 import ContactForm from "../contacts/ContactForm";
@@ -48,17 +48,15 @@ function NewInvestorDrawer({ onClose, investor }: Props) {
     if (Object.keys(profileErrors).length || Object.keys(newContactErrors).length || contactIdError) return;
     if (investor) update.mutate(profile, { onSuccess: onClose });
     else if (mode === "existing") create.mutate({ profile, contactId: Number(contactId) }, { onSuccess: onClose });
-    else create.mutate({ profile, contact: formToContactInput({ ...contact, type: INVESTOR_ROLE }) }, { onSuccess: onClose });
+    else create.mutate({ profile, contact: formToContactInput(contact) }, { onSuccess: onClose });
   };
 
   const renderContact = () => {
     if (investor) {
-      return investor.contactId ? (
+      return (
         <Link to={entityPath({ kind: "contact", id: investor.contactId })} className="text-xs font-semibold text-brand hover:underline">
           {investor.name} · ver contacto
         </Link>
-      ) : (
-        <p className="text-xs">{investor.name}</p>
       );
     }
     return (
@@ -110,7 +108,13 @@ function NewInvestorDrawer({ onClose, investor }: Props) {
       }
     >
       <form id={FORM_ID} noValidate onSubmit={handleSubmit} className="grid gap-3">
-        {mutation.isError && <Notice tone="warning">Não foi possível guardar o investidor. Confirme os dados e tente novamente.</Notice>}
+        {mutation.isError && (
+          <Notice tone="warning">
+            {investorErrorMessages(mutation.error).map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+          </Notice>
+        )}
         <section className="grid gap-3 rounded-panel border border-line bg-white p-3.5">
           <h3 className="text-xs font-bold">Contacto</h3>
           {renderContact()}

@@ -9,7 +9,6 @@ import { OPERATION_PHASES, OPPORTUNITY_PHASES } from "./lib/phases";
 import type { DashboardSummary } from "./api/dashboardApi";
 import type { DocumentOwner, DocumentOwnerKind, DocumentRecord } from "./api/documentsApi";
 import type { MovementInput } from "./api/financeApi";
-import type { InvestorRecord } from "./api/investorsApi";
 import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api/opportunitiesApi";
 import type { OperationDetail } from "./api/operationsApi";
 import type { LeadSource, MovementCategory, PhaseSetting, Role, SettingsUser } from "./api/settingsApi";
@@ -344,10 +343,7 @@ export const operationsFixture: OperationDetail[] = [
       { date: daysAgo(22), text: "Imóvel adquirido" },
     ],
     constructionWorks: [{ id: 1, code: "OB-2026-003", name: "Renovação integral", status: "Em curso", startDate: "2026-11-03", endDate: "2026-11-30", budget: 45800, spent: 31970 }],
-    investments: [
-      { investorId: 1, investor: "Ana Lourenço", amount: 80000, sharePercent: 46.4, returnType: "Juro fixo", rate: 8 },
-      { investorId: 2, investor: "Manuel Gouveia", amount: 52000, sharePercent: 30.2, returnType: "Participação nos lucros", rate: 25 },
-    ],
+    investments: [],
   },
   {
     id: 101,
@@ -458,41 +454,6 @@ export const riskProfileOptions = ["Conservador", "Moderado", "Agressivo"];
 export const relationStatusOptions: string[] = [...RELATION_STATUSES];
 export const returnTypeOptions = ["Juro fixo", "Participação nos lucros"];
 
-// TODO: trocar pelo endpoint das operações quando existir.
-export const investmentOperationOptions = ["OP-2025-014", "OP-2026-001", "OP-2026-002", "OP-2026-003"];
-
-// TODO: trocar pelo endpoint quando existir (ainda não há backend de investidores). Ficam só em memória.
-export const investorsFixture: InvestorRecord[] = [
-  {
-    id: 5, name: "Ana Lourenço", email: "ana.lourenco@exemplo.pt", phone: "912 830 445", company: "", zone: "Alta",
-    profile: { availableCapital: 180000, riskProfile: "Moderado", preferredZones: ["Alta", "Baixa"], minAmount: 40000, maxAmount: 120000, preferredTerms: "8 a 18 meses, retorno mínimo de 8%", relationStatus: "Ativo", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "Prefere receber os relatórios por email." },
-    investments: [
-      { id: 1, operationCode: "OP-2026-001", committedValue: 80000, profitSharePercent: 0, participationPercent: 46.4, returnType: "Juro fixo", returnRate: 8, agreementDate: "2026-11-08" },
-      { id: 2, operationCode: "OP-2025-014", committedValue: 65000, profitSharePercent: 0, participationPercent: 26.2, returnType: "Juro fixo", returnRate: 8, agreementDate: "2025-06-12" },
-    ],
-  },
-  {
-    id: 6, name: "Manuel Gouveia", email: "manuel.gouveia@exemplo.pt", phone: "934 112 887", company: "Gouveia Capital", zone: "Celas",
-    profile: { availableCapital: 250000, riskProfile: "Agressivo", preferredZones: ["Celas", "Solum"], minAmount: 50000, maxAmount: 200000, preferredTerms: "Até 24 meses", relationStatus: "Ativo", investorKind: "Empresa", caepTerm: "Mais de 1 ano", notes: "" },
-    investments: [{ id: 3, operationCode: "OP-2026-001", committedValue: 52000, profitSharePercent: 30, participationPercent: 30.2, returnType: "Participação nos lucros", returnRate: 25, agreementDate: "2026-11-09" }],
-  },
-  {
-    id: 7, name: "Teresa Faria", email: "teresa.faria@exemplo.pt", phone: "961 309 210", company: "", zone: "Baixa",
-    profile: { availableCapital: 95000, riskProfile: "Conservador", preferredZones: ["Baixa"], minAmount: 20000, maxAmount: 60000, preferredTerms: "Juro fixo, até 12 meses", relationStatus: "Qualificado", investorKind: "Empresa", caepTerm: "Menos de 1 ano", notes: "" },
-    investments: [],
-  },
-  {
-    id: 8, name: "Pedro Alvim", email: "pedro.alvim@exemplo.pt", phone: "922 874 601", company: "", zone: "Solum",
-    profile: { availableCapital: 120000, riskProfile: "Moderado", preferredZones: ["Solum", "Santa Clara"], minAmount: 30000, maxAmount: 100000, preferredTerms: "", relationStatus: "Inativo", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "" },
-    investments: [],
-  },
-  {
-    id: 9, name: "Sofia Matos", email: "sofia.matos@exemplo.pt", phone: "917 552 038", company: "", zone: "Celas",
-    profile: { availableCapital: 70000, riskProfile: "Conservador", preferredZones: ["Celas"], minAmount: 15000, maxAmount: 50000, preferredTerms: "", relationStatus: "Por contactar", investorKind: "Particular", caepTerm: "Menos de 1 ano", notes: "Indicada pela Ana Lourenço." },
-    investments: [],
-  },
-];
-
 // ---- Datas relativas a hoje ----
 
 /** Dia "aaaa-mm-dd" a `offset` dias de hoje (negativo = passado), para os estados fazerem sentido em qualquer dia. */
@@ -559,7 +520,7 @@ export const financingsFixture = [
 // TODO: trocar pelo endpoint quando existir. O estado é calculado pelo servidor simulado a partir das datas.
 export const movementsFixture: (MovementInput & { id: number })[] = [
   { id: 1, categoryId: 3, amount: 2000, expectedDate: dayFromToday(2), link: { kind: "budgetItem", id: 2 }, notes: "Segunda tranche da eletricidade" },
-  { id: 2, categoryId: 7, amount: 45000, expectedDate: dayFromToday(-4), effectiveDate: dayFromToday(-4), link: { kind: "investment", id: 3 }, notes: "Tranche do investidor" },
+  { id: 2, categoryId: 7, amount: 45000, expectedDate: dayFromToday(-4), effectiveDate: dayFromToday(-4), notes: "Tranche do investidor" },
   { id: 3, categoryId: 4, amount: 390, expectedDate: dayFromToday(-8), effectiveDate: dayFromToday(-8), notes: "Software de gestão" },
   { id: 4, categoryId: 2, amount: 24800, expectedDate: dayFromToday(4), link: { kind: "operation", id: 103 }, notes: "Sinal do CPCV de venda" },
   { id: 5, categoryId: 1, amount: 172400, expectedDate: dayFromToday(-40), effectiveDate: dayFromToday(-38), link: { kind: "operation", id: 100 }, notes: "Escritura de compra" },
@@ -568,7 +529,7 @@ export const movementsFixture: (MovementInput & { id: number })[] = [
   { id: 8, categoryId: 9, amount: 90000, expectedDate: dayFromToday(-36), effectiveDate: dayFromToday(-35), link: { kind: "financing", id: 1 }, notes: "Desembolso do crédito" },
   { id: 9, categoryId: 5, amount: 650, expectedDate: dayFromToday(-5), effectiveDate: dayFromToday(-5), link: { kind: "financing", id: 1 } },
   { id: 10, categoryId: 3, amount: 3000, expectedDate: dayFromToday(-20), effectiveDate: dayFromToday(-21), link: { kind: "budgetItem", id: 2 }, notes: "Sinal ao empreiteiro (eletricidade)" },
-  { id: 11, categoryId: 7, amount: 80000, expectedDate: dayFromToday(-60), effectiveDate: dayFromToday(-60), link: { kind: "investment", id: 1 }, notes: "Capital comprometido" },
+  { id: 11, categoryId: 7, amount: 80000, expectedDate: dayFromToday(-60), effectiveDate: dayFromToday(-60), notes: "Capital comprometido" },
   { id: 12, categoryId: 2, amount: 248000, expectedDate: dayFromToday(25), link: { kind: "operation", id: 103 }, notes: "Escritura de venda" },
   { id: 13, categoryId: 6, amount: 12400, expectedDate: dayFromToday(25), link: { kind: "operation", id: 103 }, notes: "Comissão da agência" },
 ];
@@ -624,9 +585,6 @@ export const documentsFixture = [
   documentFixture(30, "Sala_Final.jpg", "Fotografia de obra", { kind: "work", id: 4 }, 3100000, 20, undefined, "Depois"),
   documentFixture(5, "Planta_IM1042.pdf", "Planta", { kind: "opportunity", id: 3 }, 1258291, 6),
   documentFixture(6, "Relatório_visita_Baixa.pdf", "Outro", { kind: "opportunity", id: 3 }, 342016, 2),
-  documentFixture(7, "Contrato_investimento_OP001.pdf", "Contrato de investimento", { kind: "investment", id: 1 }, 1003520, 60),
-  documentFixture(12, "Contrato_investimento_OP014.pdf", "Contrato de investimento", { kind: "investment", id: 2 }, 954368, 400),
-  documentFixture(13, "Acordo_participacao_OP001.pdf", "Contrato de investimento", { kind: "investment", id: 3 }, 870400, 58),
   documentFixture(8, "Fatura_sinal_eletricidade.pdf", "Fatura", { kind: "movement", id: 10 }, 188416, 21),
   documentFixture(9, "Certificado_energético_IM1018.pdf", "Certificado energético", { kind: "property", id: 1018 }, 655360, 400, -10),
   documentFixture(10, "Escritura_compra_OP001.pdf", "Escritura", { kind: "operation", id: 100 }, 2516582, 38),
