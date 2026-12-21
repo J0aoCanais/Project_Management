@@ -1,7 +1,7 @@
 import { documentTypeError, expiryDateError, filesError, photoStageError } from "../../lib/documentRules";
 import { ApiError } from "../client";
 import type { DocumentFilters, DocumentOwner, DocumentOwnerKind, DocumentRecord, OwnerRef, UploadDocumentsInput } from "../documentsApi";
-import { documentsFixture, investorsFixture, movementCategoriesFixture, movementsFixture, operationsFixture, opportunitiesFixture, propertiesFixture, worksFixture } from "../../temp";
+import { documentsFixture, movementCategoriesFixture, movementsFixture, operationsFixture, opportunitiesFixture, propertiesFixture, worksFixture } from "../../temp";
 import { recordActivity } from "./opportunitiesStore";
 import { respond } from "./respond";
 
@@ -19,7 +19,8 @@ function owners(kind: DocumentOwnerKind): OwnerRef[] {
     case "work":
       return worksFixture.map((item) => ({ id: item.id, label: `${item.name} · ${item.operationCode}` }));
     case "investment":
-      return investorsFixture.flatMap((investor) => investor.investments.map((item) => ({ id: item.id, label: `${investor.name} · ${item.operationCode}`, parentId: investor.id })));
+      // Os investidores já são reais e o backend ainda não guarda documentos: não há exemplos para mostrar.
+      return [];
     case "movement":
       return movementsFixture.map((item) => {
         const category = movementCategoriesFixture.find((entry) => entry.id === item.categoryId)?.name ?? "Movimento";

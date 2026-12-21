@@ -72,6 +72,32 @@ export interface OperationOptions {
   approvedOpportunities: { id: number; title: string; zone: string; askingPrice: number; vvr: number; buyerName: string }[];
 }
 
+/** Operação real do backend, para a escolher num formulário. */
+export interface OperationChoice {
+  id: number;
+  code: string;
+  zone: string;
+  /** Margem total prevista (0 sem preços). */
+  margin: number;
+}
+
+interface ApiOperationPage {
+  data: { id: number; code: string; property: { zone: { name: string } | null } | null; financials: { total_margin: string } | null }[];
+  pagination: { has_next: boolean };
+}
+
+/** Todas as operações do backend (lê as páginas todas). */
+export async function listOperationChoices(): Promise<OperationChoice[]> {
+  const operations: OperationChoice[] = [];
+  for (let page = 1; ; page++) {
+    const result = await apiFetch<ApiOperationPage>(`/operations/?page=${page}&per_page=100`);
+    for (const { id, code, property, financials } of result.data) {
+      operations.push({ id, code, zone: property?.zone?.name ?? "", margin: Number(financials?.total_margin ?? 0) });
+    }
+    if (!result.pagination.has_next) return operations;
+  }
+}
+
 /** Campos editáveis da aba "Detalhes financeiros". Dinheiro a 0 = vazio; data vazia = "". */
 export interface OperationFinanceValues {
   realPurchasePrice: number;

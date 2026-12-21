@@ -8,6 +8,7 @@ import {
   getOperationOptions,
   getOperations,
   getOperationFinance,
+  listOperationChoices,
   moveOperationPhase,
   saveOperationFinance,
   type NewOperation,
@@ -35,6 +36,11 @@ function storeDetail(client: QueryClient, detail: OperationDetail) {
 
 export function useOperations() {
   return useQuery({ queryKey: listKey, queryFn: getOperations });
+}
+
+/** Operações reais para um `Select`. A chave começa por "operations": atualiza-se com a lista. */
+export function useOperationChoices() {
+  return useQuery({ queryKey: [...listKey, "choices"], queryFn: listOperationChoices });
 }
 
 export function useOperation(id: number) {

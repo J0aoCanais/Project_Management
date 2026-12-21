@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import {
   createInvestment,
   createInvestor,
+  deleteInvestor,
   getInvestor,
   listInvestors,
   updateInvestorProfile,
@@ -16,6 +17,12 @@ import { invalidateOperationFinance } from "./useOperations";
 
 const listKey = ["investors"] as const;
 const detailKey = (id: number) => ["investor", id] as const;
+
+/** Um contacto que passa a investidor, ou que é eliminado com ele, sai da lista de contactos. */
+function refreshContacts(client: QueryClient, contactId: number) {
+  void client.invalidateQueries({ queryKey: ["contacts"] });
+  void client.invalidateQueries({ queryKey: ["contact", contactId] });
+}
 
 /** Guarda o detalhe devolvido pelo servidor e atualiza a lista. */
 function storeDetail(client: QueryClient, detail: InvestorDetail) {
@@ -40,7 +47,10 @@ export function useCreateInvestor() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: NewInvestorInput) => createInvestor(input),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (detail) => {
+      refreshContacts(client, detail.contactId);
+      return storeDetail(client, detail);
+    },
   });
 }
 
@@ -52,11 +62,31 @@ export function useUpdateInvestor(id: number) {
   });
 }
 
+/** Elimina o investidor e o contacto dele (o backend apaga os dois). */
+export function useDeleteInvestor(id: number, contactId: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteInvestor(id),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: detailKey(id) });
+      void client.invalidateQueries({ queryKey: listKey });
+      refreshContacts(client, contactId);
+    },
+  });
+}
+
 export function useCreateInvestment(investorId: number) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: InvestmentInput) => createInvestment(investorId, input),
-    // A % dos investidores nas finanças da operação é a soma da partilha de lucros dos investimentos.
-    onSuccess: (detail) => Promise.all([storeDetail(client, detail), invalidateOperationFinance(client)]),
+    onSuccess: (detail, { operationId }) => {
+      // A % dos investidores nas finanças da operação é a soma da partilha de lucros dos investimentos:
+      // atualiza a operação, as listas e as finanças.
+      void client.invalidateQueries({ queryKey: ["operation", operationId] });
+      void client.invalidateQueries({ queryKey: ["operations"] });
+      return Promise.all([storeDetail(client, detail), invalidateOperationFinance(client)]);
+    },
+    // Recusado: o capital ou as operações do investidor podem ter mudado noutro lado.
+    onError: () => void client.invalidateQueries({ queryKey: detailKey(investorId) }),
   });
 }

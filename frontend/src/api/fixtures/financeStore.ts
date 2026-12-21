@@ -2,7 +2,7 @@ import { NO_OPERATION, effectiveDateError, financingErrors, movementErrors, move
 import { todayIso } from "../../lib/format";
 import { ApiError } from "../client";
 import type { Financing, FinancingInput, Movement, MovementFilters, MovementInput, MovementLink, MovementOptions } from "../financeApi";
-import { financingsFixture, worksFixture, investorsFixture, movementCategoriesFixture, movementsFixture, operationsFixture } from "../../temp";
+import { financingsFixture, worksFixture, movementCategoriesFixture, movementsFixture, operationsFixture } from "../../temp";
 import { respond } from "./respond";
 
 // TODO: trocar pelo endpoint quando existir. Simula o servidor: as alterações ficam em memória até recarregar a página.
@@ -22,7 +22,8 @@ function options(): MovementOptions {
   return {
     categories: movementCategoriesFixture,
     operations: operationsFixture.map((item) => ({ id: item.id, label: `${item.code} · ${item.zone}`, margin: item.expectedMargin })),
-    investments: investorsFixture.flatMap((investor) => investor.investments.map((item) => ({ id: item.id, label: `${investor.name} · ${item.operationCode}`, investorId: investor.id }))),
+    // Os investimentos já são reais: não se misturam com os movimentos de exemplo.
+    investments: [],
     // Os itens de orçamento são os das obras (tarefa 06).
     budgetItems: worksFixture.flatMap((work) =>
       work.budgetItems.map((item) => ({ id: item.id, label: `${item.categoryName} · ${work.name}`, workId: work.id, contracted: item.contractedValue, used: budgetUsed(item.id) })),
