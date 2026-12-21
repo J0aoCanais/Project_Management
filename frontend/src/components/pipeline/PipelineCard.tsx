@@ -25,6 +25,7 @@ interface Props {
   owner: string;
   phases: Phase[];
   onMove: (phaseIndex: number) => void;
+  canMove?: boolean;
 }
 
 function PipelineCard({
@@ -43,21 +44,24 @@ function PipelineCard({
   owner,
   phases,
   onMove,
+  canMove = true,
 }: Props) {
   const { search } = useLocation();
   const late = isStalled(phases[phaseIndex], daysInPhase);
-  const moveItems = phases
+  const moveItems = (canMove ? phases
     .map((phase, index) => ({ phase, index }))
-    .filter(({ index }) => index !== phaseIndex)
-    .map(({ phase, index }) => ({ label: `Mover para ${phase.name}`, onSelect: () => onMove(index) }));
+    .filter(({ index }) => index === phaseIndex + 1)
+    .map(({ phase, index }) => ({ label: `Mover para ${phase.name}`, onSelect: () => onMove(index) })) : []);
 
   return (
     <article className={`relative cursor-grab rounded-control border p-2.5 ${late ? "border-warning/70 bg-warning-soft/20" : "border-line bg-white"} hover:border-brand/40`}>
       <div className="flex items-start justify-between">
         <Pill>{badge}</Pill>
-        <div className="relative z-10">
-          <DropdownMenu label={`Ações de ${title}`} items={moveItems} />
-        </div>
+        {moveItems.length > 0 && (
+          <div className="relative z-10">
+            <DropdownMenu label={`Ações de ${title}`} items={moveItems} />
+          </div>
+        )}
       </div>
       <h3 className="mt-1.5 mb-1 text-xs font-bold wrap-anywhere">
         <Link

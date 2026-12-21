@@ -1,24 +1,37 @@
-import type { FinanceValues } from "../../api/opportunitiesApi";
 import { formatMoney, formatPercent } from "../../lib/format";
 import { PERCENT } from "../../lib/opportunityRules";
 import FormField from "../ui/FormField";
 import NumberInput from "../ui/NumberInput";
 import FinanceSection from "./FinanceSection";
 
-interface Props {
-  values: FinanceValues;
-  commission: number;
+/** Os campos da comissão, iguais nas oportunidades e nas operações. */
+export interface CommissionValues {
+  commissionPercent: number;
+  commissionVatPercent: number;
+}
+
+interface Props<V extends CommissionValues> {
+  values: V;
+  /** Valor da comissão e preço de venda em que assenta. Sem isto, não se mostra o valor (ex.: nas operações, os números vêm do servidor). */
+  amount?: { commission: number; salePrice: number };
+  description?: string;
   /** Mensagens de erro por campo; só se mostram as que vierem. */
-  errors: Partial<Record<keyof FinanceValues, string>>;
-  onChange: (values: FinanceValues) => void;
+  errors: Partial<Record<keyof CommissionValues, string>>;
+  onChange: (values: V) => void;
 }
 
 /** "5" → "5%", "5.5" → "5,50%": sem casas decimais quando não são precisas. */
 const rate = (value: number) => formatPercent(value, Number.isInteger(value) ? 0 : 2);
 
-function CommissionSection({ values, commission, errors, onChange }: Props) {
+function CommissionSection<V extends CommissionValues>({
+  values,
+  amount,
+  description = "Percentagem sobre o preço de venda previsto, acrescida de IVA. Não entra no investimento total, mas desconta na margem.",
+  errors,
+  onChange,
+}: Props<V>) {
   return (
-    <FinanceSection title="Comissão imobiliária" description="Percentagem sobre o preço de venda previsto, acrescida de IVA. Não entra no investimento total, mas desconta na margem.">
+    <FinanceSection title="Comissão imobiliária" description={description}>
       <div className="mt-3 grid items-end gap-3.5 min-[721px]:grid-cols-3">
         <FormField label="Comissão (%)" error={errors.commissionPercent}>
           <NumberInput
@@ -42,13 +55,15 @@ function CommissionSection({ values, commission, errors, onChange }: Props) {
             onChange={(commissionVatPercent) => onChange({ ...values, commissionVatPercent })}
           />
         </FormField>
-        <div className="min-w-0 wrap-anywhere">
-          <span className="block text-[11px] text-muted">Valor da comissão</span>
-          <strong className="block text-base tabular-nums">{formatMoney(commission)}</strong>
-          <small className="block text-[11px] text-muted">
-            {rate(values.commissionPercent)} × {formatMoney(values.expectedSalePrice)} + IVA {rate(values.commissionVatPercent)}
-          </small>
-        </div>
+        {amount && (
+          <div className="min-w-0 wrap-anywhere">
+            <span className="block text-[11px] text-muted">Valor da comissão</span>
+            <strong className="block text-base tabular-nums">{formatMoney(amount.commission)}</strong>
+            <small className="block text-[11px] text-muted">
+              {rate(values.commissionPercent)} × {formatMoney(amount.salePrice)} + IVA {rate(values.commissionVatPercent)}
+            </small>
+          </div>
+        )}
       </div>
     </FinanceSection>
   );

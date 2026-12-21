@@ -18,7 +18,7 @@ from ..schemas.opportunity_schema import (
     OpportunityListQuerySchema,
     OpportunityListItemSchema,
     OpportunityPhaseChangeSchema,
-    OpportunityActivitySchema,
+    ActivitySchema,
     OpportunitySummarySchema,
     OpportunityFinanceSchema,
     OpportunityFinanceUpdateSchema,
@@ -28,14 +28,14 @@ from ..security import owner_required
 
 logger = logging.getLogger(__name__)
 
-opportunities_bp = Blueprint("opportunities", __name__)
+opportunities_bp = Blueprint("opportunities", __name__) 
 
 opportunity_create_schema = OpportunityCreateSchema()
 opportunity_list_schema = OpportunityListQuerySchema()
 opportunity_list_item_schema = OpportunityListItemSchema()
 opportunity_phase_change_schema = OpportunityPhaseChangeSchema()
 opportunity_summary_schema = OpportunitySummarySchema()
-opportunity_activity_schema = OpportunityActivitySchema()
+opportunity_activity_schema = ActivitySchema()
 opportunity_finance_schema = OpportunityFinanceSchema()
 opportunity_finance_update_schema = OpportunityFinanceUpdateSchema()
 phase_history_item_schema = PhaseHistoryItemSchema()
@@ -128,7 +128,7 @@ def get_opportunities():
                 contains_eager(Opportunity.contact),
                 joinedload(Opportunity.phase),
             )
-            .where(Property.deleted_at.is_(None), Opportunity.deleted_at.is_(None))
+            .where(Property.deleted_at.is_(None), Opportunity.deleted_at.is_(None), Opportunity.converted_at.is_(None))
         )
         
         search_term = params["q"]
@@ -334,8 +334,11 @@ def get_opportunity_phase_history(opportunity_id):
 @opportunities_bp.get("/<int:opportunity_id>/documents")
 @owner_required
 def get_opportunity_documents(opportunity_id):
-    #TODO: show opportunity documents
-    return
+    # TODO: show opportunity documents. Until then the endpoint answers with an empty list.
+    opportunity = db.session.get(Opportunity, opportunity_id)
+    if opportunity is None or opportunity.deleted_at is not None:
+        return jsonify({"errors": {"id": ["Opportunity not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify({"success": True, "data": []}), HTTPStatus.OK
 
 
 
@@ -498,6 +501,7 @@ def change_opportunity_phase(opportunity_id: int):
         .where(
             Opportunity.id == opportunity_id,
             Opportunity.deleted_at.is_(None),
+            Opportunity.converted_at.is_(None)
         )
         .with_for_update()
     ).one_or_none()
@@ -584,6 +588,7 @@ def update_opportunity_finance(opportunity_id):
         .where(
             Opportunity.id == opportunity_id,
             Opportunity.deleted_at.is_(None),
+            Opportunity.converted_at.is_(None)
         )
         .with_for_update()
     ).one_or_none()

@@ -2,6 +2,7 @@ import { useState, type DragEvent, type ReactNode } from "react";
 
 interface Props {
   title: string;
+  subtitle?: string;
   count: number;
   stalledCount?: number;
   /** Cor do ponto (classe Tailwind), como "bg-brand". */
@@ -10,7 +11,7 @@ interface Props {
   children: ReactNode;
 }
 
-function KanbanColumn({ title, count, stalledCount = 0, dotClassName = "bg-muted", onDropItem, children }: Props) {
+function KanbanColumn({ title, subtitle, count, stalledCount = 0, dotClassName = "bg-muted", onDropItem, children }: Props) {
   const [over, setOver] = useState(false);
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -32,7 +33,7 @@ function KanbanColumn({ title, count, stalledCount = 0, dotClassName = "bg-muted
       <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between bg-line/60 px-[3px] pt-[3px] pb-2.5 text-[11px] font-semibold tracking-[.3px] uppercase">
         <span className="flex items-center gap-[5px]">
           <i className={`size-1.5 rounded-full ${dotClassName}`} />
-          {title}
+          <span>{title}{subtitle && <small className="block normal-case tracking-normal">{subtitle}</small>}</span>
         </span>
         <span className="flex items-center gap-1.5">
           {stalledCount !== undefined && <span className="text-warning" aria-label={`${stalledCount} paradas`}>{stalledCount} paradas</span>}

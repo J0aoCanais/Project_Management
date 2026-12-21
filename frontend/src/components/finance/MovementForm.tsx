@@ -63,7 +63,7 @@ function MovementForm({ formId, options, movement, serverError, onSubmit }: Prop
   const taxKind = category?.name === "IRC" ? "irc" : category?.name.startsWith("IRS") ? "irs" : undefined;
   const taxOperation = taxKind && linkKind === "operation" ? options.operations.find((item) => String(item.id) === linkId) : undefined;
   const taxHint =
-    taxKind === "irc" && taxOperation?.margin !== undefined
+    taxKind === "irc" && taxOperation?.margin != null
       ? `IRC estimado: ${formatMoney(calculateIrcBreakdown(taxOperation.margin).irc)} (${IRC_RATE} % da margem prevista de ${formatMoney(taxOperation.margin)}).`
       : taxKind === "irs" && taxOperation
         ? `IRS de ${IRS_RATE} % sobre a parte do investidor particular (estrutura do investidor na oportunidade).`

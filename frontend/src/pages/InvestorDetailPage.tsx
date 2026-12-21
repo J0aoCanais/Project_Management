@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
+import DeleteInvestorDialog from "../components/investors/DeleteInvestorDialog";
 import InvestmentsTable from "../components/investors/InvestmentsTable";
-import InvestorDocuments from "../components/investors/InvestorDocuments";
 import InvestorStatusPill from "../components/investors/InvestorStatusPill";
 import NewInvestorDrawer from "../components/investors/NewInvestorDrawer";
 import Button from "../components/ui/Button";
@@ -12,6 +12,7 @@ import EmptyState from "../components/ui/EmptyState";
 import EntityHeader from "../components/ui/EntityHeader";
 import ErrorState from "../components/ui/ErrorState";
 import LoadingState from "../components/ui/LoadingState";
+import Panel from "../components/ui/Panel";
 import RecordFields from "../components/ui/RecordFields";
 import Tabs from "../components/ui/Tabs";
 import { useInvestor } from "../hooks/useInvestors";
@@ -30,10 +31,12 @@ type TabValue = (typeof tabs)[number]["value"];
 
 function InvestorDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const investorId = Number(id);
   const query = useInvestor(investorId);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Lido uma vez: mudar de separador troca a query string e perderia os filtros da lista.
   const [backTo] = useState(() => {
     const listParams = new URLSearchParams(params);
@@ -44,7 +47,7 @@ function InvestorDetailPage() {
   const goToTab = (value: TabValue) => setParams({ tab: value }, { replace: true });
 
   if (!Number.isFinite(investorId) || (query.error instanceof ApiError && query.error.status === 404)) {
-    return <EmptyState message="Este investidor não existe." action={<ButtonLink to="/investidores">Voltar a investidores</ButtonLink>} />;
+    return <EmptyState message="Este investidor não existe ou foi eliminado." action={<ButtonLink to="/investidores">Voltar a investidores</ButtonLink>} />;
   }
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState onRetry={() => void query.refetch()} />;
@@ -60,7 +63,10 @@ function InvestorDetailPage() {
         meta={<InvestorStatusPill status={profile.relationStatus} />}
         actions={
           <>
-            {investor.contactId !== undefined && <ButtonLink to={entityPath({ kind: "contact", id: investor.contactId })}>Ver contacto</ButtonLink>}
+            <ButtonLink to={entityPath({ kind: "contact", id: investor.contactId })}>Ver contacto</ButtonLink>
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              Eliminar investidor
+            </Button>
             <Button variant="primary" onClick={() => setEditing(true)}>
               Editar perfil
             </Button>
@@ -73,9 +79,9 @@ function InvestorDetailPage() {
           <RecordFields
             title="Perfil de investidor"
             fields={[
-              { label: "Capital disponível", value: formatMoney(profile.availableCapital) },
+              { label: "Capital disponível", value: profile.availableCapital ? formatMoney(profile.availableCapital) : "—" },
               { label: "Capital comprometido", value: formatMoney(investor.committedCapital) },
-              { label: "Perfil de risco", value: profile.riskProfile },
+              { label: "Perfil de risco", value: profile.riskProfile || "—" },
               { label: "Zonas preferidas", value: profile.preferredZones.join(" · ") || "—" },
               { label: "Montante mínimo", value: profile.minAmount ? formatMoney(profile.minAmount) : "—" },
               { label: "Montante máximo", value: profile.maxAmount ? formatMoney(profile.maxAmount) : "—" },
@@ -91,14 +97,11 @@ function InvestorDetailPage() {
             fields={[
               {
                 label: "Nome",
-                value:
-                  investor.contactId !== undefined ? (
-                    <Link to={entityPath({ kind: "contact", id: investor.contactId })} className="text-brand hover:underline">
-                      {investor.name}
-                    </Link>
-                  ) : (
-                    investor.name
-                  ),
+                value: (
+                  <Link to={entityPath({ kind: "contact", id: investor.contactId })} className="text-brand hover:underline">
+                    {investor.name}
+                  </Link>
+                ),
                 wide: true,
               },
               { label: "Email", value: investor.email || "—", wide: true },
@@ -109,9 +112,15 @@ function InvestorDetailPage() {
           />
         </div>
       )}
-      {tab === "investimentos" && <InvestmentsTable investorId={investor.id} investorName={investor.name} profile={profile} investments={investor.investments} />}
-      {tab === "documentos" && <InvestorDocuments investments={investor.investments} />}
+      {tab === "investimentos" && <InvestmentsTable investor={investor} />}
+      {/* TODO: mostrar os documentos dos investimentos quando o backend os guardar (hoje devolve sempre uma lista vazia). */}
+      {tab === "documentos" && (
+        <Panel>
+          <EmptyState message="Os documentos dos investidores ainda não estão disponíveis." />
+        </Panel>
+      )}
       {editing && <NewInvestorDrawer investor={investor} onClose={() => setEditing(false)} />}
+      {deleting && <DeleteInvestorDialog investor={investor} onClose={() => setDeleting(false)} onDeleted={() => navigate(backTo, { replace: true })} />}
     </>
   );
 }

@@ -11,10 +11,10 @@ interface Props {
   onRowClick: (investor: Investor) => void;
 }
 
-/** Telemóvel ou email do contacto, com link para o contacto quando o investidor tem um em /contactos. */
+/** Telemóvel ou email do contacto, com link para o contacto. */
 function renderContact(investor: Investor) {
   const text = investor.phone || investor.email || "—";
-  if (investor.contactId === undefined || text === "—") return text;
+  if (text === "—") return text;
   return (
     <Link
       to={entityPath({ kind: "contact", id: investor.contactId })}
@@ -35,7 +35,7 @@ const columns: TableColumn<Investor>[] = [
   { key: "contact", header: "Contacto", render: renderContact },
   { key: "zones", header: "Zona", truncate: true, render: (investor) => investor.profile.preferredZones.join(" · ") || "—" },
   { key: "capital", header: "Capital Disponível", align: "right", render: (investor) => formatMoney(investor.profile.availableCapital) },
-  { key: "risk", header: "Risco", render: (investor) => investor.profile.riskProfile },
+  { key: "risk", header: "Risco", render: (investor) => investor.profile.riskProfile || "—" },
   { key: "status", header: "Estado", render: (investor) => <InvestorStatusPill status={investor.profile.relationStatus} /> },
   { key: "notes", header: "Notas", truncate: true, render: (investor) => investor.profile.notes || "—" },
 ];

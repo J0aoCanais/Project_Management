@@ -4,6 +4,7 @@ export interface CurrentUser {
   id: number;
   name: string;
   role: string;
+  access_level?: "owner" | "investor";
   email: string;
   lastLogin: string;
 }

@@ -1,9 +1,10 @@
 from flask import flash, redirect, render_template, request, session, url_for, Blueprint, jsonify
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
+from sqlalchemy.orm import joinedload
 
 from ..extensions import db, limiter, login_manager
-from ..models import User
+from ..models import User, Contact
 from ..security import DUMMY_HASH, hash_password, ph, verify_password
 
 auth_bp = Blueprint("auth", __name__)
@@ -13,7 +14,14 @@ auth_bp = Blueprint("auth", __name__)
 def load_user(user_id):
     # Runs on every request: the access level always comes from the database,
     # and a deleted user's session stops working immediately.
-    return db.session.get(User, int(user_id))
+    return db.session.execute(
+        db.select(User)
+        .options(
+            joinedload(User.contact)
+            .joinedload(Contact.investor_profile)
+        )
+        .where(User.id == int(user_id))
+    ).unique().scalar_one_or_none()
 
 
 def is_safe_next(target) -> bool:

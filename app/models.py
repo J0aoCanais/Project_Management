@@ -47,7 +47,7 @@ financing_financial_movement = Table(
 users_audit_log = Table(
     "users_audit_log",
     Base.metadata,
-    Column("users_id", BigInteger, ForeignKey("users.id"), nullable=False),
+    Column("users_id", BigInteger, ForeignKey("users.id", ondelete="CASCADE")),
     Column("audit_log_id", BigInteger, ForeignKey("audit_log.id"), primary_key=True),
 )
 
@@ -230,7 +230,7 @@ class Contact(Base):
 
     # relationships
     opportunities: Mapped[List["Opportunity"]] = relationship(back_populates="contact")
-    operations: Mapped[List["Operation"]] = relationship(back_populates="contact")
+    operations: Mapped[List["Operation"]] = relationship(back_populates="buyer_contact")
     investor_profile: Mapped[Optional["InvestorProfile"]] = relationship(
         back_populates="contact", uselist=False
     )
@@ -289,11 +289,18 @@ class User(UserMixin, Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime)
 
     audit_logs: Mapped[List["AuditLog"]] = relationship(
-        secondary=users_audit_log, back_populates="user"
+        secondary=users_audit_log, back_populates="user", passive_deletes="all"
     )
     contact: Mapped[Optional["Contact"]] = relationship(
         secondary=users_contact, back_populates="user", uselist=False
     )
+
+    @builtins.property
+    def investor_profile_id(self):
+        if self.contact and self.contact.investor_profile:
+            return self.contact.investor_profile.id
+
+        return None
 
 
 class InvestorProfile(Base):
@@ -539,6 +546,15 @@ class Property(Base):
     def contact_id(self):
         return self.lead.contact.id
 
+class FinanceDetails:
+    """Commun finance fields to both Opportunity and Operation"""
+    imt: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    stamp_tax: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    registry_costs: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
+    irc: Mapped[Optional[int]] = mapped_column(Integer)
+    commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+    commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+
 class AcquisitionCost(Base):
     __tablename__ = "acquisition_cost"
 
@@ -547,11 +563,15 @@ class AcquisitionCost(Base):
     cost: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
 
     opportunity_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("opportunity.id"), nullable=False
+        BigInteger, ForeignKey("opportunity.id"), nullable=True
+    )
+    operation_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("operation.id"), nullable=True
     )
     opportunity: Mapped["Opportunity"] = relationship(back_populates="other_costs")
+    operation: Mapped["Operation"] = relationship(back_populates="other_costs")
 
-class Opportunity(Base):
+class Opportunity(FinanceDetails, Base):
     __tablename__ = "opportunity"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -559,19 +579,14 @@ class Opportunity(Base):
     work_cost: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     expected_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     term_months: Mapped[Optional[int]] = mapped_column(Integer)
-    imt: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
-    stamp_tax: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
-    registry_costs: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
-    irc: Mapped[Optional[int]] = mapped_column(Integer)
     active_investor_percentage: Mapped[Optional[int]] = mapped_column(Integer)
     passive_investor_profile: Mapped[Optional[str]] = mapped_column(Text)
     passive_investor_tax: Mapped[Optional[int]] = mapped_column(Integer)
-    commission_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
-    commission_vat_percentage: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
     notes: Mapped[Optional[str]] = mapped_column(Text)
 
     last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    converted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     phase_id: Mapped[int] = mapped_column(
@@ -621,31 +636,36 @@ class ActivityLog(Base):
     )
 
     opportunity_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("opportunity.id"), nullable=False
+        BigInteger, ForeignKey("opportunity.id"), nullable=True
+    )
+    operation_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("operation.id"), nullable=True
     )
 
-    opportunity: Mapped["Opportunity"] = relationship(back_populates="activity_log")
+    opportunity: Mapped[Optional["Opportunity"]] = relationship(back_populates="activity_log")
+    operation: Mapped[Optional["Operation"]] = relationship(back_populates="activity_log")
     
     __table_args__ = (
         Index("ix_opportunity_activity_opp_created", "opportunity_id", "created_at"),
+        Index("ix_activity_log_operation_created", "operation_id", "created_at")
     )
 
 
-class Operation(Base):
+class Operation(FinanceDetails, Base):
     __tablename__ = "operation"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(512), nullable=False)
+    code: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     real_purchase_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
-    total_investment: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     advertised_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     final_sale_price: Mapped[Optional[float]] = mapped_column(Numeric(14, 2))
     sale_deed_date: Mapped[Optional[date]] = mapped_column(Date)
+
     phase_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("phase.id"), nullable=False
     )
-    contact_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("contact.id"), nullable=False
+    buyer_contact_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("contact.id"), nullable=True
     )
     opportunity_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("opportunity.id"), nullable=False, unique=True
@@ -653,9 +673,15 @@ class Operation(Base):
     property_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("property.id"), nullable=False
     )
+    
+    last_activity_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    phase_entered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    deleted_at : Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
+    other_costs: Mapped[List["AcquisitionCost"]] = relationship(back_populates="operation")
+    activity_log: Mapped[List["ActivityLog"]] = relationship(back_populates="operation")
     phase: Mapped["Phase"] = relationship(back_populates="operations")
-    contact: Mapped["Contact"] = relationship(back_populates="operations")
+    buyer_contact: Mapped["Contact"] = relationship(back_populates="operations")
     opportunity: Mapped["Opportunity"] = relationship(back_populates="operation")
     property: Mapped["Property"] = relationship(back_populates="operation")
     construction_works: Mapped[List["ConstructionWork"]] = relationship(
