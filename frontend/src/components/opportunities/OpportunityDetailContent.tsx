@@ -3,7 +3,7 @@ import { useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 
 import type { OpportunityDetail } from "../../api/opportunitiesApi";
 import { useFinanceDraft } from "../../hooks/useFinanceDraft";
-import { useConvertOpportunity, useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
+import { useMoveOpportunityPhase, useSaveFinance } from "../../hooks/useOpportunities";
 import { usePhases } from "../../hooks/useSettings";
 import { formatStalledDuration, isStalled, OPPORTUNITY_PHASES } from "../../lib/phases";
 import DocumentsPanel from "../documents/DocumentsPanel";
@@ -17,6 +17,7 @@ import OpportunityDetailNotices from "./OpportunityDetailNotices";
 import OpportunityHeader from "./OpportunityHeader";
 import OpportunityPhaseHistory from "./OpportunityPhaseHistory";
 import OpportunityReportFlow from "./OpportunityReportFlow";
+import NewOperationDrawer from "../operations/NewOperationDrawer";
 import OpportunitySummary from "./OpportunitySummary";
 import PhaseNoteDialog from "./PhaseNoteDialog";
 import RejectOpportunityDialog from "./RejectOpportunityDialog";
@@ -46,12 +47,12 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [converting, setConverting] = useState(false);
   /** "Avançar fase" abre primeiro o Dialog da nota. */
   const [advancing, setAdvancing] = useState(false);
 
   const draft = useFinanceDraft(detail);
   const move = useMoveOpportunityPhase();
-  const convert = useConvertOpportunity();
   const saveFinance = useSaveFinance();
   const closed = Boolean(detail.rejection || detail.operationId);
   const phasesQuery = usePhases();
@@ -86,15 +87,14 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
     saveFinance.mutate({ id: detail.id, finance: sent.values, extraCosts: sent.extras }, { onSuccess: () => draft.markSaved(sent) });
   };
 
-  const handleConvert = () =>
-    convert.mutate(detail.id, { onSuccess: ({ operationId }) => navigate(`/operacoes/${operationId}`) });
+  const handleConvert = () => setConverting(true);
 
   return (
     <>
       <OpportunityHeader
         detail={detail}
         backTo={backTo}
-        busy={move.isPending || convert.isPending}
+        busy={move.isPending}
         onReport={openReport}
         onReject={() => setRejecting(true)}
         onAdvance={guard(() => setAdvancing(true))}
@@ -111,7 +111,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
           </Notice>
         </div>
       )}
-      <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} convertFailed={convert.isError} />
+      <OpportunityDetailNotices rejection={detail.rejection} moveFailed={move.isError} />
       <PhaseStepper steps={phaseNames} current={detail.phaseIndex} startAt={1} />
       <Tabs label="Secções da oportunidade" tabs={[...tabs]} value={tab} onChange={goToTab} />
 
@@ -160,6 +160,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
         />
       )}
       {reportOpen && <OpportunityReportFlow detail={detail} values={draft.current.values} extras={draft.current.extras} onClose={() => setReportOpen(false)} />}
+      {converting && <NewOperationDrawer initialOpportunityId={detail.id} onClose={() => setConverting(false)} onCreated={(id) => { setConverting(false); navigate(`/operacoes/${id}`); }} />}
     </>
   );
 }

@@ -17,6 +17,7 @@ import { useMoveOperationPhase, useOperationOptions, useOperations } from "../ho
 import { usePipelineFilters } from "../hooks/usePipelineFilters";
 import { OPERATION_PHASES, OPPORTUNITY_PHASES } from "../lib/phases";
 import { usePhases } from "../hooks/useSettings";
+import { useCurrentUser } from "../hooks/useCurrentUser";
 
 function OperationsPage() {
   const navigate = useNavigate();
@@ -25,6 +26,8 @@ function OperationsPage() {
   const phasesQuery = usePhases();
   const filters = usePipelineFilters(operations, (operation) => `${operation.code} ${operation.title}`);
   const move = useMoveOperationPhase();
+  const currentUser = useCurrentUser();
+  const isOwner = currentUser.data?.access_level === "owner" || currentUser.data?.role === "Administrador";
   const [creating, setCreating] = useState(false);
   const phases = OPERATION_PHASES.map((phase, index) => ({
     ...phase,
@@ -33,7 +36,7 @@ function OperationsPage() {
 
   const handleMove = (id: number, phaseIndex: number) => {
     const operation = operations.find((item) => item.id === id);
-    if (operation && operation.phaseIndex !== phaseIndex) move.mutate({ id, phaseIndex });
+    if (isOwner && operation && phaseIndex === operation.phaseIndex + 1) move.mutate({ id, phaseIndex });
   };
 
   const renderContent = () => {
@@ -57,7 +60,7 @@ function OperationsPage() {
         startAt={9}
         getItemId={(operation) => String(operation.id)}
         getPhaseIndex={(operation) => operation.phaseIndex}
-        renderCard={(operation) => <OperationCard operation={operation} phases={phases} onMove={(phaseIndex) => handleMove(operation.id, phaseIndex)} />}
+        renderCard={(operation) => <OperationCard operation={operation} phases={phases} canMove={isOwner} onMove={(phaseIndex) => handleMove(operation.id, phaseIndex)} />}
         onMove={(itemId, phaseIndex) => handleMove(Number(itemId), phaseIndex)}
       />
     );
@@ -65,7 +68,8 @@ function OperationsPage() {
 
   return (
     <>
-      <PageHeading title="Operações" actions={<Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nova operação</Button>} />
+      <PageHeading title="Operações" actions={isOwner ? <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Nova operação</Button> : undefined} />
+      {isOwner && <p className="mb-3 text-[11px] text-muted">A lista inclui operações abertas e as 5 últimas fechadas.</p>}
       <PipelineToolbar
         filters={filters}
         zones={options?.zones ?? []}
@@ -74,7 +78,7 @@ function OperationsPage() {
       />
       {move.isError && (
         <div role="alert" className="mb-3">
-          <Notice tone="warning">Não foi possível mudar a fase. A operação voltou à fase anterior.</Notice>
+          <Notice tone="warning">Não foi possível mudar a fase. Só é possível avançar uma fase de cada vez.</Notice>
         </div>
       )}
       {renderContent()}

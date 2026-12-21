@@ -411,8 +411,7 @@ export async function rejectOpportunity(id: number, reason: string): Promise<Opp
   return { ...current, rejection: { reason, date: new Date().toISOString() } };
 }
 
-/** As operações ainda usam dados de teste: converter ainda não é possível. */
+/** A conversão abre o formulário de operação; a criação é feita por operationsApi. */
 export async function convertOpportunity(_id: number): Promise<{ operationId: number }> {
-  notifyNotConnected("Converter em operação", true);
-  throw new ApiError(501, "Converter em operação ainda não está ligado ao backend (as operações usam dados de teste).");
+  throw new ApiError(501, "Use o formulário de nova operação.");
 }

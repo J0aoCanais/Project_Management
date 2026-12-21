@@ -5,11 +5,10 @@ import Notice from "../ui/Notice";
 interface Props {
   rejection: OpportunityDetail["rejection"];
   moveFailed: boolean;
-  convertFailed: boolean;
 }
 
 /** Avisos no topo do detalhe: oportunidade rejeitada e falhas ao mudar de fase ou converter. */
-function OpportunityDetailNotices({ rejection, moveFailed, convertFailed }: Props) {
+function OpportunityDetailNotices({ rejection, moveFailed }: Props) {
   return (
     <>
       {rejection && (
@@ -19,11 +18,9 @@ function OpportunityDetailNotices({ rejection, moveFailed, convertFailed }: Prop
           </Notice>
         </div>
       )}
-      {(moveFailed || convertFailed) && (
+      {moveFailed && (
         <div role="alert" className="mb-3">
-          <Notice tone="warning">
-            {moveFailed ? "Não foi possível mudar a fase. A oportunidade voltou à fase anterior." : "Não foi possível converter em operação. Tente novamente."}
-          </Notice>
+          <Notice tone="warning">Não foi possível mudar a fase. A oportunidade voltou à fase anterior.</Notice>
         </div>
       )}
     </>

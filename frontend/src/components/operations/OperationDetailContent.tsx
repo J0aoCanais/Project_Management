@@ -21,6 +21,7 @@ import OperationSummary from "./OperationSummary";
 import PhaseHistoryTable from "../pipeline/PhaseHistoryTable";
 import DocumentsPanel from "../documents/DocumentsPanel";
 import OperationReport from "./OperationReport";
+import { useCurrentUser } from "../../hooks/useCurrentUser";
 
 interface Props {
   operation: OperationDetail;
@@ -44,10 +45,12 @@ function OperationDetailContent({ operation, backTo }: Props) {
   const [reportOpen, setReportOpen] = useState(false);
   const move = useMoveOperationPhase();
   const phase = OPERATION_PHASES[operation.phaseIndex];
+  const currentUser = useCurrentUser();
+  const isOwner = currentUser.data?.access_level === "owner" || currentUser.data?.role === "Administrador";
+  const visibleTabs = isOwner ? tabs : tabs.filter((item) => item.value !== "historico-de-fases");
 
   const workColumns: TableColumn<OperationDetail["constructionWorks"][number]>[] = [
-    { key: "code", header: "Obra", render: (work) => <Link className="text-brand hover:underline" to={`/obras/${work.id}`}>{work.code}</Link> },
-    { key: "name", header: "Descrição", render: (work) => work.name },
+    { key: "name", header: "Obra", render: (work) => <Link className="text-brand hover:underline" to={`/obras/${work.id}`}>{work.name}</Link> },
     { key: "status", header: "Estado", render: (work) => work.status },
     { key: "start", header: "Início", render: (work) => work.startDate ? formatIsoDate(work.startDate) : "—" },
     { key: "end", header: "Fim previsto", render: (work) => work.endDate ? formatIsoDate(work.endDate) : "—" },
@@ -70,14 +73,14 @@ function OperationDetailContent({ operation, backTo }: Props) {
         backTo={backTo}
         meta={<div className="mt-1 flex flex-wrap items-center gap-2"><Pill>{phase?.name ?? "Fase desconhecida"}</Pill><span className="text-[11px] text-muted">Responsável: {operation.owner.name}</span></div>}
         actions={
-          <OperationActions
+          isOwner ? <OperationActions
             closed={operation.phaseIndex === OPERATION_PHASES.length - 1}
             busy={move.isPending}
             cancelled={!!operation.cancellation}
             onReport={() => setReportOpen(true)}
             onAdvance={() => move.mutate({ id: operation.id, phaseIndex: operation.phaseIndex + 1 })}
             onCancel={() => setCancelling(true)}
-          />
+          /> : undefined
         }
       />
       {operation.cancellation && (
@@ -87,11 +90,11 @@ function OperationDetailContent({ operation, backTo }: Props) {
       )}
       {move.isError && (
         <div role="alert" className="mb-3">
-          <Notice tone="warning">Não foi possível mudar a fase. Tente novamente.</Notice>
+          <Notice tone="warning">Não foi possível mudar a fase. Só é possível avançar uma fase de cada vez.</Notice>
         </div>
       )}
       <PhaseStepper steps={OPERATION_PHASES.map((item) => item.name)} current={operation.phaseIndex} startAt={9} />
-      <Tabs label="Secções da operação" tabs={[...tabs]} value={tab} onChange={(value: TabValue) => setParams({ tab: value }, { replace: true })} />
+      <Tabs label="Secções da operação" tabs={[...visibleTabs]} value={visibleTabs.some((item) => item.value === tab) ? tab : "resumo"} onChange={(value: TabValue) => setParams({ tab: value }, { replace: true })} />
       <div role="tabpanel">
         {tab === "resumo" && (
           <div className="grid items-start gap-3.5 min-[721px]:grid-cols-[1.3fr_.7fr]">

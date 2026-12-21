@@ -82,6 +82,9 @@ export function useCancelOperation() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) => cancelOperation(id, reason),
-    onSuccess: (detail) => storeDetail(client, detail),
+    onSuccess: (_detail, { id }) => {
+      client.removeQueries({ queryKey: detailKey(id) });
+      return client.invalidateQueries({ queryKey: listKey });
+    },
   });
 }

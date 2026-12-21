@@ -5,6 +5,7 @@ import KanbanColumn from "./KanbanColumn";
 export interface KanbanColumnConfig {
   id: string;
   title: string;
+  subtitle?: string;
   dotClassName?: string;
   stalledCount?: number;
 }
@@ -30,6 +31,7 @@ function KanbanBoard<T>({ columns, items, getItemId, getColumnId, renderCard, on
           <KanbanColumn
             key={column.id}
             title={`${startAt + index}. ${column.title}`}
+            subtitle={column.subtitle}
             count={cards.length}
             stalledCount={column.stalledCount}
             dotClassName={column.dotClassName}
