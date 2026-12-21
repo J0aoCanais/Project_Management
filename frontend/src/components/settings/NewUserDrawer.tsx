@@ -28,9 +28,10 @@ function NewUserDrawer({ onClose }: Props) {
   const [submitted, setSubmitted] = useState(false);
   const occupied = new Set(users.data?.data.map((user) => user.contact?.id).filter((id): id is number => Boolean(id)) ?? []);
   const options = (investors.data ?? [])
-    .filter((investor) => investor.email && !occupied.has(investor.contactId ?? investor.id))
-    .map((investor) => ({ value: String(investor.contactId ?? investor.id), label: investor.name }));
-  const selected = (investors.data ?? []).find((investor) => String(investor.contactId ?? investor.id) === contactId);
+    .filter((investor): investor is typeof investor & { contactId: number } =>
+      Boolean(investor.email && investor.contactId !== undefined && !occupied.has(investor.contactId)))
+    .map((investor) => ({ value: String(investor.contactId), label: investor.name }));
+  const selected = (investors.data ?? []).find((investor) => investor.contactId !== undefined && String(investor.contactId) === contactId);
   const input: NewUser = { username, contactId: Number(contactId), password };
   const errors = newUserErrors(input);
   const conflict = create.error instanceof ApiError && create.error.status === 409;
