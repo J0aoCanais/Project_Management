@@ -3,10 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   changePassword,
   createUser,
+  deleteUser,
   getLeadSources,
   getMovementCategories,
   getPhases,
-  getRoles,
   getUsers,
   saveLeadSource,
   saveMovementCategory,
@@ -23,12 +23,8 @@ const leadSourcesKey = ["settings", "lead-sources"] as const;
 const phasesKey = ["settings", "phases"] as const;
 const categoriesKey = ["settings", "movement-categories"] as const;
 
-export function useUsers() {
-  return useQuery({ queryKey: userKey, queryFn: getUsers });
-}
-
-export function useRoles() {
-  return useQuery({ queryKey: ["settings", "roles"], queryFn: getRoles, staleTime: 5 * 60 * 1000 });
+export function useUsers(params: { q?: string; page?: number; per_page?: number }) {
+  return useQuery({ queryKey: [...userKey, params], queryFn: () => getUsers(params) });
 }
 
 export function useCreateUser() {
@@ -48,7 +44,15 @@ export function useUpdateUser() {
 }
 
 export function useChangePassword() {
-  return useMutation({ mutationFn: changePassword });
+  return useMutation({ mutationFn: ({ id, currentPassword, newPassword }: { id: number; currentPassword: string; newPassword: string }) => changePassword(id, { currentPassword, newPassword }) });
+}
+
+export function useDeleteUser() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: deleteUser,
+    onSuccess: () => client.invalidateQueries({ queryKey: userKey }),
+  });
 }
 
 export function useLeadSourcesAdmin() {

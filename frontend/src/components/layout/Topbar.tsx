@@ -22,7 +22,7 @@ function Topbar() {
       <div className="flex items-center gap-3">
         <GlobalSearch />
         <NotificationButton hasUnread={hasUnreadNotifications} />
-        {user && <Avatar name={user.name} className="hidden min-[721px]:grid" />}
+        {user && <Avatar name={user.username} className="hidden min-[721px]:grid" />}
       </div>
     </header>
   );

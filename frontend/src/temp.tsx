@@ -12,23 +12,16 @@ import type { MovementInput } from "./api/financeApi";
 import type { InvestorRecord } from "./api/investorsApi";
 import type { FinanceValues, OpportunityDetail, OpportunityOptions } from "./api/opportunitiesApi";
 import type { OperationDetail } from "./api/operationsApi";
-import type { LeadSource, MovementCategory, PhaseSetting, Role, SettingsUser } from "./api/settingsApi";
-import type { CurrentUser } from "./api/userApi";
+import type { LeadSource, MovementCategory, PhaseSetting } from "./api/settingsApi";
 import type { WorkDetail, WorkOptions } from "./api/worksApi";
 import { BUDGET_CATEGORIES, PHOTO_STAGES, WORK_DOCUMENT_TYPES, WORK_STATES } from "./lib/workRules";
 
 // TODO: trocar pelo endpoint (zonas). Usado por leads, oportunidades e imóveis.
 export const zoneOptions = ["Baixa", "Alta", "Celas", "Solum", "Santa Clara", "Olivais"];
 
-// ---- Utilizador autenticado ----
-
-// TODO: trocar pelo endpoint quando existir (utilizador autenticado).
-export const currentUserFixture: CurrentUser = {
+export const currentUserFixture = {
   id: 1,
   name: "Rodrigo Mendes",
-  role: "Administrador",
-  email: "rodrigo.mendes@exemplo.pt",
-  lastLogin: "2026-11-11T09:30:00.000Z",
 };
 
 // ---- Painel ----
@@ -120,20 +113,6 @@ export const leadImportColumns = [
   "Distrito",
   "Morada",
   "Mensagem",
-];
-
-// TODO: trocar pelo endpoint quando existir (definições).
-export const administratorRole = "Administrador";
-export const rolesFixture: Role[] = [
-  { id: 1, name: administratorRole },
-  { id: 2, name: "Gestor" },
-  { id: 3, name: "Investidor" },
-];
-export const settingsUsersFixture: SettingsUser[] = [
-  { id: 1, username: "rodrigo.mendes", email: "rodrigo.mendes@exemplo.pt", accessLevel: administratorRole, lastLogin: "2026-11-11T09:30:00.000Z", active: true },
-  { id: 2, username: "sofia.lima", email: "sofia.lima@exemplo.pt", accessLevel: rolesFixture[1].name, lastLogin: "2026-11-10T16:20:00.000Z", active: true },
-  { id: 3, username: "ana.lourenco", email: "ana.lourenco@exemplo.pt", accessLevel: rolesFixture[2].name, lastLogin: "2026-11-09T12:00:00.000Z", active: true },
-  { id: 4, username: "manuel.gouveia", email: "manuel.gouveia@exemplo.pt", accessLevel: rolesFixture[2].name, lastLogin: "2026-10-28T08:15:00.000Z", active: false },
 ];
 
 export const settingsLeadSourcesFixture: LeadSource[] = leadSources.map((name, index) => ({

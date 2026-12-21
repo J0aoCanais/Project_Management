@@ -1,63 +1,76 @@
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 
+import { ApiError } from "../../api/client";
 import type { SettingsUser } from "../../api/settingsApi";
-import { useUpdateUser } from "../../hooks/useSettings";
+import { useDeleteUser, useUpdateUser } from "../../hooks/useSettings";
+import { passwordError, SETTINGS_LIMITS, usernameError } from "../../lib/settingsRules";
 import Button from "../ui/Button";
 import Dialog from "../ui/Dialog";
+import FormField from "../ui/FormField";
 import Notice from "../ui/Notice";
-import Select from "../ui/Select";
+import { inputClasses } from "../ui/inputClasses";
 
 interface Props {
   user: SettingsUser;
-  roles: string[];
   isCurrentUser: boolean;
-  isLastAdministrator: boolean;
 }
 
-function UserActions({ user, roles, isCurrentUser, isLastAdministrator }: Props) {
+function UserActions({ user, isCurrentUser }: Props) {
   const update = useUpdateUser();
-  const [accessLevel, setAccessLevel] = useState(user.accessLevel);
-  const [confirming, setConfirming] = useState(false);
-  useEffect(() => setAccessLevel(user.accessLevel), [user.accessLevel]);
+  const remove = useDeleteUser();
+  const [mode, setMode] = useState<"username" | "password" | "delete" | null>(null);
+  const [value, setValue] = useState("");
+  const [submitted, setSubmitted] = useState(false);
 
-  const changeRole = (value: string) => {
-    setAccessLevel(value);
-    update.mutate({ id: user.id, input: { accessLevel: value } }, { onError: () => setAccessLevel(user.accessLevel) });
-  };
-  const changeStatus = (active: boolean) => {
-    update.mutate({ id: user.id, input: { active } }, { onSuccess: () => setConfirming(false) });
+  const close = () => { setMode(null); setValue(""); setSubmitted(false); };
+  const error = mode === "username" ? usernameError(value) : mode === "password" ? passwordError(value, user.username) : undefined;
+  const usernameConflict = update.error instanceof ApiError && update.error.status === 409;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (error) return;
+    update.mutate(
+      { id: user.id, input: mode === "username" ? { username: value } : { password: value } },
+      { onSuccess: close },
+    );
   };
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <Select label={`Nível de acesso de ${user.username}`} className="min-w-[130px]" value={accessLevel} onChange={changeRole} options={roles} />
-      {user.active ? (
-        <Button
-          variant="danger"
-          disabled={update.isPending || isCurrentUser || isLastAdministrator}
-          title={isCurrentUser ? "Não pode desativar a sua própria conta" : isLastAdministrator ? "Não pode desativar o último administrador" : undefined}
-          onClick={() => setConfirming(true)}
-        >
-          Desativar
-        </Button>
-      ) : (
-        <Button disabled={update.isPending} onClick={() => changeStatus(true)}>Ativar</Button>
-      )}
-      {update.isError && <span role="alert" className="text-[11px] text-danger">Não foi possível guardar.</span>}
-      {confirming && (
+      <Button onClick={() => setMode("username")}>Mudar nome</Button>
+      <Button onClick={() => setMode("password")}>Repor palavra-passe</Button>
+      {!isCurrentUser && <Button variant="danger" onClick={() => setMode("delete")}>Eliminar</Button>}
+      {usernameConflict && <Notice tone="warning">Esse nome de utilizador já está em uso.</Notice>}
+      {update.isError && !usernameConflict && <Notice tone="warning">Não foi possível concluir a operação.</Notice>}
+      {remove.isError && <Notice tone="warning">Não foi possível eliminar a conta.</Notice>}
+      {mode === "delete" ? (
         <Dialog
-          title="Desativar utilizador"
-          description={`A conta ${user.username} deixará de poder aceder ao sistema.`}
-          onClose={() => setConfirming(false)}
-          footer={
-            <>
-              <Button onClick={() => setConfirming(false)}>Cancelar</Button>
-              <Button variant="danger" disabled={update.isPending} onClick={() => changeStatus(false)}>Confirmar</Button>
-            </>
-          }
+          title="Eliminar conta"
+          description={`Eliminar definitivamente a conta ${user.username}? O contacto será mantido.`}
+          onClose={close}
+          footer={<><Button onClick={close}>Cancelar</Button><Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(user.id, { onSuccess: close })}>Eliminar conta</Button></>}
         />
+      ) : mode && (
+        <Dialog
+          title={mode === "username" ? "Mudar nome de utilizador" : "Repor palavra-passe"}
+          onClose={close}
+          footer={<><Button onClick={close}>Cancelar</Button><Button variant="primary" type="submit" form={`user-action-${mode}`} disabled={update.isPending}>Guardar</Button></>}
+        >
+          <form id={`user-action-${mode}`} noValidate onSubmit={submit} className="grid gap-3">
+            <FormField label={mode === "username" ? "Nome de utilizador" : "Nova palavra-passe"} error={submitted ? error : undefined}>
+              <input
+                className={inputClasses}
+                type={mode === "password" ? "password" : "text"}
+                maxLength={mode === "username" ? SETTINGS_LIMITS.username : SETTINGS_LIMITS.password}
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                autoFocus
+              />
+            </FormField>
+          </form>
+        </Dialog>
       )}
-      {roles.length === 0 && <Notice tone="warning">Não foi possível carregar os níveis de acesso.</Notice>}
     </div>
   );
 }

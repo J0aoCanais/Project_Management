@@ -2,7 +2,7 @@ import type { NewUser, MovementCategoryInput } from "../api/settingsApi";
 import { movementDirections } from "../temp";
 
 export const SETTINGS_LIMITS = {
-  username: 40,
+  username: 64,
   email: 120,
   password: 128,
   leadSourceName: 40,
@@ -12,7 +12,7 @@ export const SETTINGS_LIMITS = {
 export function usernameError(username: string): string | undefined {
   if (username.length < 3) return "Use pelo menos 3 caracteres.";
   if (username.length > SETTINGS_LIMITS.username) return `Máximo de ${SETTINGS_LIMITS.username} caracteres.`;
-  if (/\s/.test(username)) return "Não pode conter espaços.";
+  if (!/^[A-Za-z0-9._-]+$/.test(username)) return "Use apenas letras, números, ponto, underscore ou hífen.";
   return undefined;
 }
 
@@ -22,20 +22,18 @@ export function emailError(email: string): string | undefined {
   return undefined;
 }
 
-export function passwordError(password: string, currentPassword?: string): string | undefined {
-  if (password.length < 10) return "A palavra-passe deve ter pelo menos 10 caracteres.";
+export function passwordError(password: string, username?: string): string | undefined {
+  if (password.length < 12) return "A palavra-passe deve ter pelo menos 12 caracteres.";
   if (password.length > SETTINGS_LIMITS.password) return `Máximo de ${SETTINGS_LIMITS.password} caracteres.`;
-  if (!/[A-Za-zÀ-ÿ]/.test(password) || !/\d/.test(password)) return "Inclua pelo menos uma letra e um número.";
-  if (currentPassword !== undefined && password === currentPassword) return "A nova palavra-passe tem de ser diferente da atual.";
+  if (username !== undefined && password.toLocaleLowerCase() === username.toLocaleLowerCase()) return "A palavra-passe tem de ser diferente do nome de utilizador.";
   return undefined;
 }
 
 export function newUserErrors(input: NewUser) {
   return {
     username: usernameError(input.username),
-    email: emailError(input.email),
-    accessLevel: input.accessLevel ? undefined : "Escolha o nível de acesso.",
-    password: passwordError(input.password),
+    contactId: input.contactId ? undefined : "Escolha um investidor.",
+    password: passwordError(input.password, input.username),
   };
 }
 

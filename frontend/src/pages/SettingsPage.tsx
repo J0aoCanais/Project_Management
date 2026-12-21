@@ -12,7 +12,6 @@ import LoadingState from "../components/ui/LoadingState";
 import PageHeading from "../components/ui/PageHeading";
 import Tabs from "../components/ui/Tabs";
 import { useCurrentUser } from "../hooks/useCurrentUser";
-import { administratorRole } from "../temp";
 
 const adminOnlyTabs = ["utilizadores", "fases", "categorias-de-movimento"];
 type TabValue = "conta" | "utilizadores" | "origens-de-lead" | "fases" | "categorias-de-movimento";
@@ -24,7 +23,7 @@ function SettingsPage() {
   if (isPending) return <LoadingState />;
   if (isError || !user) return <ErrorState onRetry={() => refetch()} />;
 
-  const isAdmin = user.role === administratorRole;
+  const isAdmin = user.access_level === "owner";
   const tabs: { value: TabValue; label: string }[] = [
     { value: "conta", label: "Conta" },
     ...(isAdmin ? [{ value: "utilizadores" as const, label: "Utilizadores" }] : []),
@@ -55,9 +54,9 @@ function SettingsPage() {
         <>
           {activeTab === "conta" && <AccountPanel />}
           {activeTab === "utilizadores" && isAdmin && <UsersPanel />}
-          {activeTab === "origens-de-lead" && <LeadSourcesPanel />}
-          {activeTab === "fases" && isAdmin && <PhasesPanel />}
-          {activeTab === "categorias-de-movimento" && isAdmin && <MovementCategoriesPanel />}
+          {activeTab === "origens-de-lead" && <div data-simulated="Origens de lead"><LeadSourcesPanel /></div>}
+          {activeTab === "fases" && isAdmin && <div data-simulated="Fases"><PhasesPanel /></div>}
+          {activeTab === "categorias-de-movimento" && isAdmin && <div data-simulated="Categorias de movimento"><MovementCategoriesPanel /></div>}
         </>
       )}
     </>

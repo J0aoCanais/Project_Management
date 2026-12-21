@@ -13,10 +13,10 @@ function SidebarUser() {
         <div className="h-[34px] flex-1 animate-pulse rounded-control bg-sidebar-hover" />
       ) : (
         <>
-          <Avatar name={user.name} />
+          <Avatar name={user.username} />
           <div className="min-w-0 flex-1">
-            <strong className="block truncate text-[11px] text-white">{user.name}</strong>
-            <small className="mt-0.5 block text-[11px] text-sidebar-muted">{user.role}</small>
+            <strong className="block truncate text-[11px] text-white">{user.username}</strong>
+            <small className="mt-0.5 block text-[11px] text-sidebar-muted">{user.access_level === "owner" ? "Administrador" : "Investidor"}</small>
           </div>
           <DropdownMenu
             label="Opções da conta"

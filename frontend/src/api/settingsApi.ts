@@ -1,17 +1,18 @@
 import * as store from "./fixtures/settingsStore";
+import { apiFetch } from "./client";
 
 export interface SettingsUser {
   id: number;
   username: string;
   email: string;
-  accessLevel: string;
-  lastLogin: string;
-  active: boolean;
+  access_level: "owner" | "investor";
+  last_login: string | null;
+  contact: { id: number; name: string } | null;
 }
 
-export interface Role {
-  id: number;
-  name: string;
+export interface UsersPage {
+  data: SettingsUser[];
+  pagination: { page: number; per_page: number; total: number; pages: number; has_next: boolean; has_prev: boolean };
 }
 
 export interface LeadSource {
@@ -35,14 +36,14 @@ export interface MovementCategory {
 
 export interface NewUser {
   username: string;
-  email: string;
-  accessLevel: string;
+  contactId: number;
   password: string;
 }
 
 export interface UserUpdate {
-  accessLevel?: string;
-  active?: boolean;
+  username?: string;
+  password?: string;
+  current_password?: string;
 }
 
 export interface LeadSourceInput {
@@ -55,24 +56,36 @@ export interface MovementCategoryInput {
   direction: MovementCategory["direction"];
 }
 
-export async function getUsers(): Promise<SettingsUser[]> {
-  return store.listUsers();
-}
-
-export async function getRoles(): Promise<Role[]> {
-  return store.listRoles();
+export async function getUsers(params: { q?: string; page?: number; per_page?: number } = {}): Promise<UsersPage> {
+  const search = new URLSearchParams();
+  if (params.q) search.set("q", params.q);
+  if (params.page) search.set("page", String(params.page));
+  if (params.per_page) search.set("per_page", String(params.per_page));
+  const suffix = search.toString();
+  return apiFetch<UsersPage>(`/configs/users${suffix ? `?${suffix}` : ""}`);
 }
 
 export async function createUser(input: NewUser): Promise<SettingsUser> {
-  return store.addUser(input);
+  return apiFetch<SettingsUser>("/configs/users", {
+    method: "POST",
+    body: JSON.stringify({ contact_id: input.contactId, username: input.username, password: input.password }),
+  });
 }
 
 export async function updateUser(id: number, input: UserUpdate): Promise<SettingsUser> {
-  return store.editUser(id, input);
+  const body = await apiFetch<{ user: SettingsUser }>(`/configs/users/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  return body.user;
 }
 
-export async function changePassword(input: { currentPassword: string; newPassword: string }): Promise<void> {
-  return store.updatePassword(input);
+export async function deleteUser(id: number): Promise<void> {
+  await apiFetch<void>(`/configs/users/${id}`, { method: "DELETE" });
+}
+
+export async function changePassword(id: number, input: { currentPassword: string; newPassword: string }): Promise<void> {
+  await apiFetch<void>(`/configs/users/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ current_password: input.currentPassword, password: input.newPassword }),
+  });
 }
 
 export async function getLeadSources(): Promise<LeadSource[]> {

@@ -23,7 +23,6 @@ const SIMULATED_ROUTES: [RegExp, string][] = [
   [/^\/investidores/, "Investidores"],
   [/^\/financas/, "Finanças"],
   [/^\/documentos/, "Documentos"],
-  [/^\/definicoes/, "Definições"],
 ];
 
 export function simulatedFeature(pathname: string): string | undefined {

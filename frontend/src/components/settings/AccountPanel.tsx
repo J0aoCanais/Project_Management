@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { useCurrentUser } from "../../hooks/useCurrentUser";
-import { formatIsoDate } from "../../lib/format";
 import Button from "../ui/Button";
 import EmptyState from "../ui/EmptyState";
 import ErrorState from "../ui/ErrorState";
@@ -22,10 +21,9 @@ function AccountPanel() {
       <RecordFields
         title="A minha conta"
         fields={[
-          { label: "Nome", value: user.name },
+          { label: "Nome", value: user.username },
           { label: "Email", value: user.email },
-          { label: "Papel", value: user.role },
-          { label: "Último acesso", value: user.lastLogin ? formatIsoDate(user.lastLogin) : "—" },
+          { label: "Papel", value: user.access_level === "owner" ? "Administrador" : "Investidor" },
         ]}
       >
         <div className="border-t border-line p-3">
