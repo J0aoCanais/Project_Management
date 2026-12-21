@@ -12,11 +12,14 @@ interface Props {
   /** Mensagem de erro de cada linha, pelo id. */
   errors: Record<string, string>;
   onChange: (extras: ExtraCost[]) => void;
+  /** Número máximo de linhas; ao chegar lá, "Adicionar custo" fica desativado. */
+  maxItems?: number;
 }
 
 let nextId = 1;
 
-function ExtraCostsEditor({ extras, total, errors, onChange }: Props) {
+function ExtraCostsEditor({ extras, total, errors, onChange, maxItems }: Props) {
+  const full = maxItems !== undefined && extras.length >= maxItems;
   const update = (id: string, changes: Partial<ExtraCost>) => onChange(extras.map((extra) => (extra.id === id ? { ...extra, ...changes } : extra)));
   return (
     <FinanceSection title="Outros custos" description="Acrescente todos os custos que não estão acima.">
@@ -54,7 +57,7 @@ function ExtraCostsEditor({ extras, total, errors, onChange }: Props) {
         })}
       </div>
       <div className="mt-2.5 flex flex-col gap-2.5 text-xs text-muted min-[721px]:flex-row min-[721px]:items-center min-[721px]:justify-between">
-        <Button icon="plus" onClick={() => onChange([...extras, { id: `new-${nextId++}`, label: "", value: 0 }])}>
+        <Button icon="plus" disabled={full} title={full ? `Máximo de ${maxItems} custos.` : undefined} onClick={() => onChange([...extras, { id: `new-${nextId++}`, label: "", value: 0 }])}>
           Adicionar custo
         </Button>
         <span>

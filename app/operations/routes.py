@@ -499,8 +499,12 @@ def get_operation_phase_history(operation_id):
 @operations_bp.get("/<int:operation_id>/documents")
 @owner_required
 def get_operation_documents(operation_id):
-    #TODO: show operation documents. Onnly allowed if user participates in it or owner
-    return
+    # TODO: show operation documents (including the ones inherited from the
+    # opportunity). Until then the endpoint answers with an empty list.
+    operation = db.session.get(Operation, operation_id)
+    if operation is None or operation.deleted_at is not None:
+        return jsonify({"errors": {"id": ["Operation not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify({"success": True, "data": []}), HTTPStatus.OK
 
 
 #===================================================

@@ -11,6 +11,13 @@ export function formatMoney(value: number): string {
   return currency.format(value);
 }
 
+const exactCurrency = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+
+/** Com cêntimos só quando os há: 1000 → "1000 €"; 1000.6 → "1000,60 €". Para limites, onde arredondar engana. */
+export function formatExactMoney(value: number): string {
+  return Number.isInteger(value) ? formatMoney(value) : exactCurrency.format(value);
+}
+
 /** 22.8 → "22,8%" */
 export function formatPercent(value: number, decimals = 1): string {
   return `${value.toFixed(decimals).replace(".", ",")}%`;

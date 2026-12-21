@@ -69,7 +69,7 @@ export interface BudgetItemRef {
 export interface MovementOptions {
   categories: MovementCategory[];
   /** `margin`: margem prevista antes de impostos, para estimar o IRC. */
-  operations: { id: number; label: string; margin?: number }[];
+  operations: { id: number; label: string; margin?: number | null }[];
   investments: { id: number; label: string; investorId: number }[];
   budgetItems: BudgetItemRef[];
   financings: { id: number; label: string }[];

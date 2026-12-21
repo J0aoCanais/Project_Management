@@ -334,8 +334,11 @@ def get_opportunity_phase_history(opportunity_id):
 @opportunities_bp.get("/<int:opportunity_id>/documents")
 @owner_required
 def get_opportunity_documents(opportunity_id):
-    #TODO: show opportunity documents
-    return
+    # TODO: show opportunity documents. Until then the endpoint answers with an empty list.
+    opportunity = db.session.get(Opportunity, opportunity_id)
+    if opportunity is None or opportunity.deleted_at is not None:
+        return jsonify({"errors": {"id": ["Opportunity not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify({"success": True, "data": []}), HTTPStatus.OK
 
 
 

@@ -6,9 +6,10 @@ interface Props {
   operation: OperationCardData;
   phases: Phase[];
   onMove: (phaseIndex: number) => void;
+  canMove?: boolean;
 }
 
-function OperationCard({ operation, phases, onMove }: Props) {
+function OperationCard({ operation, phases, onMove, canMove = true }: Props) {
   return (
     <PipelineCard
       href={`/operacoes/${operation.id}`}
@@ -26,6 +27,7 @@ function OperationCard({ operation, phases, onMove }: Props) {
       owner={operation.owner.name}
       phases={phases}
       onMove={onMove}
+      canMove={canMove}
     />
   );
 }

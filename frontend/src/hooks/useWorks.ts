@@ -19,6 +19,7 @@ import {
   type WorkFilterParams,
 } from "../api/worksApi";
 import type { PhotoStage } from "../lib/workRules";
+import { invalidateOperationFinance } from "./useOperations";
 
 export function useWorks(filters?: WorkFilterParams) {
   return useQuery({
@@ -56,6 +57,8 @@ export function useCreateWork() {
     mutationFn: (input: NewWorkInput) => createWork(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
     },
   });
 }
@@ -66,6 +69,8 @@ export function useUpdateWork(id?: number) {
     mutationFn: ({ id: workId, input }: { id: number; input: UpdateWorkInput }) => updateWork(workId, input),
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", variables.id] });
       if (id) void queryClient.invalidateQueries({ queryKey: ["work", id] });
     },
@@ -78,6 +83,8 @@ export function useMarkWorkCompleted() {
     mutationFn: (id: number) => markWorkCompleted(id),
     onSuccess: (_, id) => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", id] });
     },
   });
@@ -89,6 +96,8 @@ export function useSaveBudgetItem(workId: number) {
     mutationFn: (item: NewBudgetItem) => saveBudgetItem(workId, item),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });
     },
   });
@@ -101,6 +110,8 @@ export function useSetBudgetItemCompleted(workId: number) {
     mutationFn: ({ itemId, completed }: { itemId: number; completed: boolean }) => setBudgetItemCompleted(workId, itemId, completed),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });
     },
   });
@@ -112,6 +123,8 @@ export function useDeleteBudgetItem(workId: number) {
     mutationFn: (itemId: number) => deleteBudgetItem(workId, itemId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });
     },
   });
@@ -123,6 +136,8 @@ export function useImportBudgetItems(workId: number) {
     mutationFn: ({ items, mode }: { items: NewBudgetItem[]; mode: BudgetImportMode }) => importBudgetItems(workId, items, mode),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["works"] });
+      // O custo de obra das finanças da operação vem dos itens das obras.
+      void invalidateOperationFinance(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["work", workId] });
     },
   });

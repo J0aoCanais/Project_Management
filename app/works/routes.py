@@ -253,9 +253,12 @@ def get_work_planning(work_id):
 @works_bp.route("/<int:work_id>/documents", methods=["GET"])
 @owner_required
 def get_work_documents(work_id):
-    #TODO: return documents associated with the work and it's items
-
-    return
+    # TODO: return documents associated with the work and its items.
+    # Until then the endpoint answers with an empty list.
+    work = db.session.get(ConstructionWork, work_id)
+    if work is None or work.archived_at is not None:
+        return jsonify({"errors": {"id": ["Work not found"]}}), HTTPStatus.NOT_FOUND
+    return jsonify({"success": True, "data": []}), HTTPStatus.OK
 
 
 #--------------------------------------------

@@ -12,10 +12,9 @@ export type OperationFieldErrors = Partial<Record<keyof NewOperation, string>>;
 export function operationErrors(input: NewOperation): OperationFieldErrors {
   const errors: OperationFieldErrors = {};
   if (!Number.isInteger(input.opportunityId) || input.opportunityId <= 0) errors.opportunityId = "Escolha uma oportunidade aprovada.";
-  if (!input.buyerName.trim()) errors.buyerName = "Indique o contacto comprador.";
-  else if (input.buyerName.trim().length > OPERATION_TEXT_LIMITS.buyerName) errors.buyerName = `Máximo de ${OPERATION_TEXT_LIMITS.buyerName} caracteres.`;
+  if (!input.buyerContactId && !input.buyerName?.trim()) errors.buyerName = "Indique o contacto comprador.";
   if (!fitsRule(input.realPurchasePrice, MONEY) || input.realPurchasePrice <= 0) errors.realPurchasePrice = "Indique um preço de compra válido.";
-  if (!fitsRule(input.expectedPrice, MONEY) || input.expectedPrice <= 0) errors.expectedPrice = "Indique um preço previsto válido.";
+  if (input.expectedPrice < 0 || !fitsRule(input.expectedPrice, MONEY)) errors.expectedPrice = "Indique um preço previsto válido.";
   return errors;
 }
 

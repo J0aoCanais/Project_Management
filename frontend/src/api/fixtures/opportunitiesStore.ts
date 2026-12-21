@@ -1,7 +1,6 @@
 import { calcFinance } from "../../lib/finance";
 import { MONEY, TEXT_LIMITS, extraCostErrors, financeErrors, fitsRule, opportunityNotesError, phaseNoteError, titleError } from "../../lib/opportunityRules";
 import { LAST_OPPORTUNITY_PHASE, OPPORTUNITY_PHASES } from "../../lib/phases";
-import { createOperationFromOpportunity } from "./operationsStore";
 import { ApiError } from "../client";
 import { getContact } from "../contactsApi";
 import type { ExtraCost, FinanceValues, NewOpportunity, OpportunityCard, OpportunityChanges, OpportunityDetail } from "../opportunitiesApi";
@@ -181,13 +180,4 @@ export async function reject(id: number, reason: string) {
   opportunity.rejection = { reason, date: new Date().toISOString() };
   record(opportunity, `Marcada como rejeitada/perdida: ${reason}`);
   return structuredClone(opportunity);
-}
-
-export async function convert(id: number) {
-  await respond(null);
-  const opportunity = find(id);
-  if (opportunity.phaseIndex !== LAST_OPPORTUNITY_PHASE) throw new ApiError(409, "Só uma oportunidade aprovada pode ser convertida");
-  const operation = await createOperationFromOpportunity(id);
-  record(opportunity, "Convertida em operação");
-  return { operationId: operation.id };
 }

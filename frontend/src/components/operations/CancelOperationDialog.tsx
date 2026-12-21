@@ -23,13 +23,18 @@ function CancelOperationDialog({ operationId, onClose }: Props) {
     event.preventDefault();
     setSubmitted(true);
     if (error) return;
-    cancel.mutate({ id: operationId, reason }, { onSuccess: onClose });
+    cancel.mutate({ id: operationId, reason }, {
+      onSuccess: () => {
+        onClose();
+        window.location.assign("/operacoes");
+      },
+    });
   };
 
   return (
     <Dialog
       title="Cancelar operação"
-      description="Esta operação deixa de aparecer no pipeline. Indique o motivo."
+      description="Esta operação deixa de aparecer no pipeline. O motivo indicado ainda não fica guardado pelo backend."
       onClose={onClose}
       footer={
         <>

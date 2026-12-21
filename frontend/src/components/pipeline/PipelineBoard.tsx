@@ -21,6 +21,7 @@ function PipelineBoard<T>({ items, phases, startAt, getDotClassName, getItemId, 
       columns={phases.map((phase, index) => ({
         id: String(index),
         title: phase.name,
+        subtitle: index === phases.length - 1 ? "Só as 5 últimas fechadas" : undefined,
         dotClassName: getDotClassName?.(index),
         stalledCount: isItemStalled ? items.filter((item) => getPhaseIndex(item) === index && isItemStalled(item, phase)).length : undefined,
       }))}
