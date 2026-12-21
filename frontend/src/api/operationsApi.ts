@@ -1,4 +1,7 @@
 import { apiFetch } from "./client";
+import type { ExtraCost } from "./opportunitiesApi";
+import type { FinanceDraft } from "../hooks/useFinanceDraft";
+import { operationFinanceChanges, operationFinanceFromApi } from "../lib/operationFinance";
 import { phaseDisplayName } from "../lib/phases";
 
 export interface OperationCard {
@@ -67,6 +70,69 @@ export interface OperationOptions {
   buyers: string[];
   nextCode: string;
   approvedOpportunities: { id: number; title: string; zone: string; askingPrice: number; vvr: number; buyerName: string }[];
+}
+
+/** Campos editáveis da aba "Detalhes financeiros". Dinheiro a 0 = vazio; data vazia = "". */
+export interface OperationFinanceValues {
+  realPurchasePrice: number;
+  advertisedPrice: number;
+  /** Quando existe, conta em vez do preço anunciado. */
+  finalSalePrice: number;
+  /** `aaaa-mm-dd` ou "". */
+  saleDeedDate: string;
+  imt: number;
+  stampTax: number;
+  registryCosts: number;
+  ircPercent: number;
+  commissionPercent: number;
+  commissionVatPercent: number;
+}
+
+export type OperationFinanceNumberKey = Exclude<keyof OperationFinanceValues, "saleDeedDate">;
+
+/** Resultados calculados pelo backend (não se calculam no browser). */
+export interface OperationFinancials {
+  /** Soma das obras: contratado de cada item, ou orçamentado quando não há contratado. */
+  workCosts: number;
+  totalInvestment: number;
+  /** Margem depois de IRC. */
+  totalMargin: number;
+  /** Soma da partilha de lucros dos investimentos da operação. */
+  investorsPercent: number;
+  investorsMargin: number;
+  ownerMargin: number;
+}
+
+export interface OperationFinance {
+  values: OperationFinanceValues;
+  extras: ExtraCost[];
+  /** `null` quando falta o preço anunciado. */
+  financials: OperationFinancials | null;
+}
+
+type ApiMoney = string | number | null;
+
+export interface ApiOperationFinance {
+  id: number;
+  real_purchase_price: ApiMoney;
+  advertised_price: ApiMoney;
+  final_sale_price: ApiMoney;
+  sale_deed_date: string | null;
+  imt: ApiMoney;
+  stamp_tax: ApiMoney;
+  registry_costs: ApiMoney;
+  irc: number | null;
+  commission_percentage: ApiMoney;
+  commission_vat_percentage: ApiMoney;
+  other_costs: { id: number; name: string; cost: ApiMoney }[];
+  financials: {
+    work_costs: ApiMoney;
+    total_investment: ApiMoney;
+    total_margin: ApiMoney;
+    passive_investors_percentage: ApiMoney;
+    passive_investors_margin: ApiMoney;
+    owner_margin: ApiMoney;
+  } | null;
 }
 
 interface ApiPhase { id: number; name: string }
@@ -218,6 +284,23 @@ export async function getOperation(id: number): Promise<OperationDetail> {
     totalInvested: numberOf(investmentsData.total_invested),
     numberOfInvestments: investmentsData.number_of_investments,
   };
+}
+
+export async function getOperationFinance(id: number): Promise<OperationFinance> {
+  const { data } = await apiFetch<{ data: ApiOperationFinance }>(`/operations/${id}/finance`);
+  return operationFinanceFromApi(data);
+}
+
+/** Envia só os campos que mudaram e devolve as finanças tal como o servidor as recalculou. */
+export async function saveOperationFinance(
+  id: number,
+  saved: FinanceDraft<OperationFinanceValues>,
+  current: FinanceDraft<OperationFinanceValues>,
+): Promise<OperationFinance> {
+  const body = operationFinanceChanges(saved, current);
+  if (Object.keys(body).length === 0) return getOperationFinance(id);
+  const { data } = await apiFetch<{ data: ApiOperationFinance }>(`/operations/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+  return operationFinanceFromApi(data);
 }
 
 export async function createOperation(input: NewOperation): Promise<OperationDetail> {

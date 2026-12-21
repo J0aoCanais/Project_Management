@@ -51,7 +51,7 @@ function OpportunityDetailContent({ detail, backTo }: Props) {
   /** "Avançar fase" abre primeiro o Dialog da nota. */
   const [advancing, setAdvancing] = useState(false);
 
-  const draft = useFinanceDraft(detail);
+  const draft = useFinanceDraft({ values: detail.finance, extras: detail.extraCosts });
   const move = useMoveOpportunityPhase();
   const saveFinance = useSaveFinance();
   const closed = Boolean(detail.rejection || detail.operationId);

@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
 
-import type { ExtraCost, FinanceValues, OpportunityDetail } from "../api/opportunitiesApi";
+import type { ExtraCost } from "../api/opportunitiesApi";
 
-export interface FinanceDraft {
-  values: FinanceValues;
+/** Valores de um formulário financeiro e os "Outros custos". `V` muda entre oportunidades e operações. */
+export interface FinanceDraft<V> {
+  values: V;
   extras: ExtraCost[];
 }
 
-/** Alterações por guardar da análise financeira. Sem edições, mostra sempre o que está guardado. */
-export function useFinanceDraft(detail: OpportunityDetail) {
-  const [draft, setDraft] = useState<FinanceDraft | null>(null);
+/** Alterações por guardar de um formulário financeiro. Sem edições, mostra sempre o que está guardado. */
+export function useFinanceDraft<V>(saved: FinanceDraft<V>) {
+  const [draft, setDraft] = useState<FinanceDraft<V> | null>(null);
 
-  const saved: FinanceDraft = { values: detail.finance, extras: detail.extraCosts };
   const current = draft ?? saved;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
-  // A navegação dentro da aplicação é bloqueada com o useBlocker (OpportunityDetailContent); isto cobre recarregar e fechar o separador.
+  // A navegação dentro da aplicação é bloqueada com o useBlocker (no detalhe); isto cobre recarregar e fechar o separador.
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -26,10 +26,10 @@ export function useFinanceDraft(detail: OpportunityDetail) {
   return {
     current,
     dirty,
-    setValues: (values: FinanceValues) => setDraft((previous) => ({ ...(previous ?? saved), values })),
+    setValues: (values: V) => setDraft((previous) => ({ ...(previous ?? saved), values })),
     setExtras: (extras: ExtraCost[]) => setDraft((previous) => ({ ...(previous ?? saved), extras })),
     discard: () => setDraft(null),
     /** Depois de guardar: mantém o que tiver sido escrito entretanto. */
-    markSaved: (sent: FinanceDraft) => setDraft((previous) => (previous === sent ? null : previous)),
+    markSaved: (sent: FinanceDraft<V>) => setDraft((previous) => (previous === sent ? null : previous)),
   };
 }

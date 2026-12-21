@@ -12,6 +12,7 @@ import {
   type InvestorProfile,
   type NewInvestorInput,
 } from "../api/investorsApi";
+import { invalidateOperationFinance } from "./useOperations";
 
 const listKey = ["investors"] as const;
 const detailKey = (id: number) => ["investor", id] as const;
@@ -55,6 +56,7 @@ export function useCreateInvestment(investorId: number) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: InvestmentInput) => createInvestment(investorId, input),
-    onSuccess: (detail) => storeDetail(client, detail),
+    // A % dos investidores nas finanças da operação é a soma da partilha de lucros dos investimentos.
+    onSuccess: (detail) => Promise.all([storeDetail(client, detail), invalidateOperationFinance(client)]),
   });
 }
