@@ -107,3 +107,22 @@ class FinancialMovementCreateSchema(BaseSchema):
                 + ".",
                 field_name="_schema",
             )
+
+
+#----------------
+# Output
+#----------------
+
+class FinancialMovementResponseSchema(BaseSchema):
+    """
+    Schema for Finalncial movemenr response. Not complete yet
+
+    """
+    id = fields.Integer()
+    type = fields.String()
+    amount = _money()
+    expected_date = fields.Date(allow_none=True)
+    effective_date = fields.Date(allow_none=True)
+    notes = fields.String(allow_none=True)
+    status = fields.String(allow_none=True)
+    movement_category_id = fields.Integer()
